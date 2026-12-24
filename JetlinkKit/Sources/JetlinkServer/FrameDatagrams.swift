@@ -10,9 +10,6 @@ import JetlinkKit
 #elseif os(Windows)
   import JetlinkWindows
   import WinSDK
-
-  /// Winsock's takes the same arguments
-  private func socket(_ family: Int32, _ type: Int32, _ proto: Int32) -> Int32 { JetlinkWindows.socket(family, type, proto) }
 #endif
 
 /// Frames the comma sends over a phone's cable as UDP datagrams, put back
@@ -51,7 +48,7 @@ final class FrameDatagrams {
   /// A socket on `local`, the cable address this end of the TCP link has,
   /// taking datagrams from `comma` alone. Nil when the socket cannot be made.
   init?(local: in_addr, comma: in_addr) {
-    let fd = socket(AF_INET, Sys.datagram, 0)
+    let fd: Int32 = socket(AF_INET, Sys.datagram, 0)
     guard fd >= 0 else { return nil }
     // As much as the kernel allows of a few frames; iOS caps it lower than Linux.
     var granted: Int32 = 0

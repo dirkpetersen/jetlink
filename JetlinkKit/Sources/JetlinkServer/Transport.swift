@@ -9,9 +9,6 @@ import Foundation
 #elseif os(Windows)
   import JetlinkWindows
   import WinSDK
-
-  /// Winsock's takes the same arguments
-  private func socket(_ family: Int32, _ type: Int32, _ proto: Int32) -> Int32 { JetlinkWindows.socket(family, type, proto) }
 #endif
 
 /// The link is unusable. The comma treats this as "fall back to the small model".
@@ -76,7 +73,7 @@ public final class TCPTransport: @unchecked Sendable {
   /// comma opens. With a `timeout`, a connect that takes longer fails
   /// rather than sit in SYN retries for a minute.
   public static func connect(host: String, port: UInt16, timeout: TimeInterval? = nil) throws -> TCPTransport {
-    let fd = socket(AF_INET, Sys.stream, 0)
+    let fd: Int32 = socket(AF_INET, Sys.stream, 0)
     guard fd >= 0 else { throw LinkError.closed("socket: \(String(cString: strerror(errno)))") }
     var address = sockaddr_in()
     #if canImport(Darwin)
@@ -343,7 +340,7 @@ public final class TCPListener: @unchecked Sendable {
 
   /// A socket bound to `address` and listening, or nil with errno set.
   private static func listen<Address>(_ address: inout Address, _ family: Int32) -> Int32? {
-    let fd = socket(family, Sys.stream, 0)
+    let fd: Int32 = socket(family, Sys.stream, 0)
     guard fd >= 0 else { return nil }
     Sys.set(fd, SOL_SOCKET, SO_REUSEADDR, 1)
     if family == AF_INET6 {

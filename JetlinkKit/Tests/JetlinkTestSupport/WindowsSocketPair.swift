@@ -3,20 +3,17 @@
   import WinSDK
   import func JetlinkWindows.close
 
-  /// Winsock's takes the same arguments
-  private func socket(_ family: Int32, _ type: Int32, _ proto: Int32) -> Int32 { JetlinkWindows.socket(family, type, proto) }
-
   /// Winsock has no socketpair: two ends of one TCP connection on loopback,
   /// whatever family is asked for. 0, or -1.
   public func socketpair(_ family: Int32, _ type: Int32, _ proto: Int32, _ fds: UnsafeMutablePointer<Int32>) -> Int32 {
-    let listener = socket(AF_INET, SOCK_STREAM, 0)
+    let listener: Int32 = socket(AF_INET, SOCK_STREAM, 0)
     guard listener >= 0 else { return -1 }
     defer { close(listener) }
     var address = sockaddr_in()
     address.sin_family = sa_family_t(AF_INET)
     address.sin_addr.s_addr = inet_addr("127.0.0.1")
     var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-    let a = socket(AF_INET, SOCK_STREAM, 0)
+    let a: Int32 = socket(AF_INET, SOCK_STREAM, 0)
     let b = withUnsafeMutablePointer(to: &address) {
       $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { address -> Int32 in
         guard bind(listener, address, length) == 0, listen(listener, 1) == 0, getsockname(listener, address, &length) == 0,

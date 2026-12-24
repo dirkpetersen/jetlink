@@ -7,9 +7,6 @@
     import JetlinkWindows
     import WinSDK
     import func JetlinkWindows.close
-
-    /// Winsock's takes the same arguments
-    private func socket(_ family: Int32, _ type: Int32, _ proto: Int32) -> Int32 { JetlinkWindows.socket(family, type, proto) }
   #else
     import Glibc
   #endif
@@ -39,9 +36,9 @@
       self.pattern = pattern
       self.total = total
       #if canImport(Darwin) || os(Windows)
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        let fd: Int32 = socket(AF_INET, SOCK_STREAM, 0)
       #else
-        let fd = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+        let fd: Int32 = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
       #endif
       guard fd >= 0 else { throw POSIXError(.EIO) }
       var yes: Int32 = 1

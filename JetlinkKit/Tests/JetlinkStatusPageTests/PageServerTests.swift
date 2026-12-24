@@ -13,9 +13,6 @@
     import JetlinkWindows
     import WinSDK
     import func JetlinkWindows.close
-
-    /// Winsock's takes the same arguments
-    private func socket(_ family: Int32, _ type: Int32, _ proto: Int32) -> Int32 { JetlinkWindows.socket(family, type, proto) }
   #endif
 
   @Suite("Status page server", .serialized)
@@ -144,7 +141,7 @@
 
     @Test("A page's socket gives up on a vanished phone in about half a minute")
     func keepalive() throws {
-      let fd = socket(AF_INET, Sys.stream, 0)
+      let fd: Int32 = socket(AF_INET, Sys.stream, 0)
       #if canImport(Glibc)
         let idle = TCP_KEEPIDLE
       #elseif os(Windows)
