@@ -52,7 +52,7 @@
       }
       guard bound == 0, listen(fd, 8) == 0 else {
         close(fd)
-        throw POSIXError(.EADDRINUSE)
+        throw POSIXError(.EIO)
       }
       var length = socklen_t(MemoryLayout<sockaddr_in>.size)
       _ = withUnsafeMutablePointer(to: &address) {
