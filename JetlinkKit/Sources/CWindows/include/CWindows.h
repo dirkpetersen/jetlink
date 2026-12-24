@@ -8,6 +8,7 @@
 #ifdef _WIN32
 
 #include <stdlib.h>
+#include <string.h>
 #include <wchar.h>
 
 #ifdef __cplusplus
@@ -29,6 +30,20 @@ static inline int setenv(const char *name, const char *value, int overwrite) {
     return 0;
   }
   return _putenv_s(name, value);
+}
+
+static inline char *strtok_r(char *text, const char *delimiters, char **rest) {
+  return strtok_s(text, delimiters, rest);
+}
+
+static inline char *strndup(const char *text, size_t most) {
+  size_t n = strnlen(text, most);
+  char *out = (char *)malloc(n + 1);
+  if (out != NULL) {
+    memcpy(out, text, n);
+    out[n] = '\0';
+  }
+  return out;
 }
 
 #ifdef __cplusplus
