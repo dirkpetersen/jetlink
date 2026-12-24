@@ -76,13 +76,15 @@ jobs:
           mkdir -p "$ort/include/onnxruntime"
           curl -fsSL --retry 3 -o "$ort/ort.zip" "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/$ORT_VERSION/microsoft.ml.onnxruntime.$ORT_VERSION.nupkg"
           echo "$ORT_SHA256  $ort/ort.zip" | sha256sum -c -
-          unzip -q -j "$ort/ort.zip" 'build/native/include/*' -d "$ort/include/onnxruntime"
-          unzip -q -j "$ort/ort.zip" runtimes/win-x64/native/onnxruntime.dll -d "$ort"
-          # NVIDIA's headers are the same files on every system. Windows' own
-          # tar, bsdtar, opens a deb, which Git's does not.
+          # Windows' own tar, bsdtar, opens a zip and a deb, which Git's does not
           mkdir "$RUNNER_TEMP/bsdtar"
           cp /c/Windows/System32/tar.exe "$RUNNER_TEMP/bsdtar/"
-          PATH="$(cygpath -u "$RUNNER_TEMP")/bsdtar:$PATH" scripts/build-linux.sh linux-x86_64 headers | tee "$RUNNER_TEMP/headers.txt"
+          export PATH="$(cygpath -u "$RUNNER_TEMP")/bsdtar:$PATH"
+          tar -xf "$ort/ort.zip" -C "$ort" build/native/include runtimes/win-x64/native/onnxruntime.dll
+          mv "$ort"/build/native/include/* "$ort/include/onnxruntime/"
+          mv "$ort/runtimes/win-x64/native/onnxruntime.dll" "$ort/"
+          # NVIDIA's headers are the same files on every system
+          scripts/build-linux.sh linux-x86_64 headers | tee "$RUNNER_TEMP/headers.txt"
           trt=$(sed -n 's/^headers: \(.*include\)$/\1/p' "$RUNNER_TEMP/headers.txt")
           test -f "$trt/NvInfer.h"
           echo "ORT=$(cygpath -m "$ort")" >> "$GITHUB_ENV"
