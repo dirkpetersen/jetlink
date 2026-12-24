@@ -197,6 +197,13 @@ static class Tests {
     s.Stop();
     s.Start();
     Check("Start during a stop starts a new one", Until(() => Count("exit code 0") == 2, 9, s) && Becomes(s, Light.Green, "on time", 20) && balloons.Count == 1);
+    for (int crash = 1; crash <= 6; crash++) {
+      Check("connected before crash " + crash, Until(() => s.CommaConnected && Fakes().Length == 1, 45, s));
+      Fakes()[0].Kill();
+      Until(() => Fakes().Length == 0, 5);
+      s.Tick();
+    }
+    Check("six crashes in a row no longer keep the computer awake", s.State().Line.Contains("Next try in 32 s") && !s.CommaConnected);
     s.StopAndWait();
     Check("no server left", Fakes().Length == 0);
   }

@@ -263,8 +263,9 @@ sealed class Supervisor {
   }
 
   public bool Wanted { get { return wanted; } }
-  /// The last the server said; kept over a crash until it says otherwise.
-  public bool CommaConnected { get { return wanted && wasConnected; } }
+  /// The last the server said; kept over a crash until it says otherwise, but
+  /// not for a server that crashed six times in a row, about a minute.
+  public bool CommaConnected { get { return wanted && wasConnected && failures < 6; } }
 
   /// 1, 2, 4 ... 60 seconds.
   public static double RestartDelay(int failures) { return Math.Min(60, Math.Pow(2, failures - 1)); }

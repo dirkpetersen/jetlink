@@ -20,6 +20,8 @@ more: press Stop, delete `web-password.bin`, press Start.
 The log (`tray.log`, at most two files of 5 MB) and the password files are in
 `%LOCALAPPDATA%\Jetlink`.
 
+Use the charger: on battery, Windows can sleep even while the app asks it not to.
+
 `build.cmd` builds it. To try it without a server, run
 `out\try-with-fake-server\try.cmd`: it shows each state for some seconds, and
 crashes after a minute.

@@ -17,7 +17,7 @@ jobs:
   tray:
     name: Build and test
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       # Test fixtures elsewhere have ':' in their names, which Windows cannot
       # write: Git may know those paths here, but only windows/ is written.
@@ -42,3 +42,23 @@ jobs:
           name: JetlinkTray
           path: windows/tray/out
           if-no-files-found: error
+
+      - name: Mutation check (temporary)
+        shell: pwsh
+        run: |
+          cd windows/tray
+          $source = [IO.File]::ReadAllText("$pwd/JetlinkTray.cs")
+          $bad = 0
+          foreach ($m in @(
+            @('Fresh = 3;', 'Fresh = 3000;'), @('BudgetMs = 50;', 'BudgetMs = 500;'), @('Flags = 0x2000', 'Flags = 0'),
+            @('Math.Pow(2,', 'Math.Pow(1,'), @('&& GenerateConsoleCtrlEvent(0, 0)', ''), @('IntPtr.Zero, false))', 'IntPtr.Zero, true))'),
+            @('&& failures < 6', ''), @('if (Refused) return', 'if (false) return'))) {
+            if ($source.Split($m[0]).Count -ne 2) { echo "FAIL not exactly once: $($m[0])"; $bad++; continue }
+            [IO.File]::WriteAllText("$pwd/JetlinkTray.cs", $source.Replace($m[0], $m[1]))
+            $built = cmd /c build.cmd
+            if ($LASTEXITCODE) { echo "FAIL no build: $($m[1]) $built"; $bad++; continue }
+            $out = & out-tests/Tests.exe out/try-with-fake-server
+            if ($LASTEXITCODE) { echo "  ok caught: $($m[0])"; $out | Select-String '  FAIL  ' | % { echo "    by $($_.Line.Replace('FAIL',''))" } } else { echo "FAIL survived: $($m[0])"; $bad++ }
+            Get-Process jetlink-server, JetlinkTray -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+          exit $bad
