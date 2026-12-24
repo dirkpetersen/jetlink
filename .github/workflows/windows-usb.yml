@@ -30,8 +30,21 @@ jobs:
         shell: cmd
         working-directory: windows/usb-check
     steps:
-      - name: Check out the repository
+      # The Linux tests' captured sysfs has ':' in its names, which Windows
+      # cannot write: Git may know of those files, but does not write them.
+      - name: Let Git read names Windows cannot write
+        working-directory: .
+        run: git config --global core.protectNTFS false
+
+      - name: Check out what is built and tested
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            JetlinkKit/Sources/CWinusb
+            jetlink
+            scripts
+            windows
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -45,6 +58,8 @@ jobs:
         run: build\tests.exe
 
       - name: The comma's bench scripts against the tool
+        env:
+          PYTHONPATH: ../..;../../scripts;../../scripts/comma
         run: |
           pip install numpy==2.3.5 || exit /b 1
           python test_answers.py build\tests.exe

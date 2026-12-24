@@ -2,6 +2,7 @@
 JetlinkClient and scripts/bench_link.py, over pipes to `tests.exe answers`
 in place of USB. No comma and no openpilot.
 
+    set PYTHONPATH=..\\..;..\\..\\scripts;..\\..\\scripts\\comma
     python test_answers.py build\\tests.exe
 """
 import argparse
@@ -11,11 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import numpy as np
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT), str(ROOT / 'scripts'), str(ROOT / 'scripts/comma')]
 import bench_link
+import numpy as np
 from jetlink_usb_integrity import stamp
 
 from jetlink import protocol as P
@@ -44,9 +42,9 @@ class Pipes(StreamTransport):
     return self.tool.wait(10)
 
 
-def refused(call):
+def refused(call, *args):
   try:
-    call()
+    call(*args)
   except LinkError as e:
     assert 'usb_check' in str(e), e
     return
@@ -73,7 +71,7 @@ args = argparse.Namespace(wait_host=0, no_datagrams=False, spec=None, onnx=None,
 assert bench_link._run(args, client) == 0
 assert (client.spec.infer_req_nbytes, client.spec.infer_resp_nbytes) == (393272, 8324)
 assert np.isnan(client.last_output).all()   # nothing a car could drive on
-refused(lambda: client.ensure_engine('ab' * 32, 1))   # a real model
+refused(client.ensure_engine, 'ab' * 32, 1)   # a real model
 assert client.t.close() == 0
 
 # the comma's other processes are not served
@@ -81,7 +79,7 @@ for name in ('modeld', 'provision'):
   client = JetlinkClient(Pipes(exe), name=name)
   refused(client.hello)
   refused(client.ping)
-  refused(lambda: client.ensure_engine('ab' * 32, 1))
+  refused(client.ensure_engine, 'ab' * 32, 1)
   client.leave('stopped')
   assert client.t.close() == 0
 
