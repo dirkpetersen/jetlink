@@ -132,6 +132,20 @@ package enum Files {
     return nil
   }
 
+  /// `body`, which replaces a file. On Windows a virus scanner has a new file
+  /// open for a moment, and replacing it then is refused: that is tried again
+  /// for two seconds, then thrown.
+  package static func replacing(_ body: () throws -> Void) throws {
+    #if os(Windows)
+      for _ in 0..<40 {
+        do { return try body() } catch let error as CocoaError where [.fileWriteNoPermission, .fileReadNoPermission].contains(error.code) {
+          Thread.sleep(forTimeInterval: 0.05)
+        }
+      }
+    #endif
+    try body()
+  }
+
   // MARK: JSON state
 
   /// `json.loads(path.read_text())`, or nil for anything that would raise.
@@ -143,7 +157,8 @@ package enum Files {
   /// Written to a temporary file beside it and renamed into place, so a reader
   /// never sees half a file however many writers there are.
   static func writeJSON(_ value: JSON, to url: URL) throws {
-    try value.data().write(to: url, options: .atomic)
+    let data = try value.data()
+    try replacing { try data.write(to: url, options: .atomic) }
   }
 
   // MARK: blocking work

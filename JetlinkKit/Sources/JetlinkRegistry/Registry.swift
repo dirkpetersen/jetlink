@@ -144,7 +144,7 @@ public final class Registry: Sendable {
     let index = try ModelIndex.parse(data)
     var fetchedAt = Date().timeIntervalSince1970
     do {
-      try body.write(to: layout.indexURL, options: .atomic)
+      try Files.replacing { try body.write(to: layout.indexURL, options: .atomic) }
       layout.formerRegistryFiles.forEach(Files.removeItem)
       if let status = Files.status(layout.indexURL) {
         fetchedAt = status.modified

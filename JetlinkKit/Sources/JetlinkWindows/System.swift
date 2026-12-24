@@ -31,8 +31,15 @@
   }
 
   /// Replaces a file already there, as POSIX does and the CRT's does not.
+  /// Tried for two seconds while a virus scanner has one of the two open.
   public func rename(_ from: String, _ to: String) -> Int32 {
-    withPath(from) { from in withPath(to) { MoveFileExW(from, $0, DWORD(MOVEFILE_REPLACE_EXISTING)) } } ? 0 : failed()
+    for left in (0...40).reversed() {
+      if withPath(from, { from in withPath(to) { MoveFileExW(from, $0, DWORD(MOVEFILE_REPLACE_EXISTING)) } }) { return 0 }
+      let error = Int32(bitPattern: GetLastError())
+      guard left > 0, error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION else { break }
+      Sleep(50)
+    }
+    return failed()
   }
 
   @discardableResult

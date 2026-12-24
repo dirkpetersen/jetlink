@@ -2,6 +2,7 @@
 A pytest plugin (-p tests.windows_sockets) for the comma's client on Windows,
 whose Python sockets have no sendmsg: the same bytes, joined and sent at once.
 """
+import asyncio  # noqa: F401  its import looks for sendmsg too, and then asks for more
 import socket
 
 

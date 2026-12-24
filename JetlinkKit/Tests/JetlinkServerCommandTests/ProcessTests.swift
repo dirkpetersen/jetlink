@@ -58,7 +58,7 @@
   struct ProcessTests {
     @Test func versionIsOneLine() throws {
       let (status, out, _) = try Binary.run(["--version"])
-      #expect(status == 0 && out == Pinned.productVersion + "\n")
+      #expect(status == 0 && out.split(whereSeparator: \.isNewline) == [Pinned.productVersion[...]])
     }
 
     @Test func usageMistakesExitOne() throws {

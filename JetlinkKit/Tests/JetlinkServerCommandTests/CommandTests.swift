@@ -111,9 +111,9 @@
       let tmp = try TemporaryDirectory()
       let binary = tmp.url.appending(path: "bin/jetlink-server")
       #expect(productVersion(executable: binary) == Pinned.productVersion)
-      try "0.7.0-dev.8b8268e\n".write(to: tmp.url.appending(path: "VERSION"), atomically: true, encoding: .utf8)
+      try Files.replacing { try "0.7.0-dev.8b8268e\n".write(to: tmp.url.appending(path: "VERSION"), atomically: true, encoding: .utf8) }
       #expect(productVersion(executable: binary) == "0.7.0-dev.8b8268e")
-      try "\n".write(to: tmp.url.appending(path: "VERSION"), atomically: true, encoding: .utf8)
+      try Files.replacing { try "\n".write(to: tmp.url.appending(path: "VERSION"), atomically: true, encoding: .utf8) }
       #expect(productVersion(executable: binary) == Pinned.productVersion)
       #expect(productVersion(executable: nil) == Pinned.productVersion)
     }
