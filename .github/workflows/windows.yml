@@ -91,7 +91,7 @@ jobs:
           part=\$(mktemp -d)
           "$bsdtar" -xf "\$2" -C "\$part"
           7z x -y -o"\$part" "\$part"/data.tar.* > /dev/null
-          tar -xf "\$part/data.tar" -C "\$3" --exclude="*.so" # a link to a file in no package here
+          tar -xf "\$part/data.tar" -C "\$3" --exclude="*.so" --exclude=./usr/local/cuda-13.4/include # links
           rm -rf "\$part"
           EOF
           chmod +x "$RUNNER_TEMP/tools/dpkg-deb"
