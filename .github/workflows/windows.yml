@@ -36,9 +36,18 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
+      # The Linux tests' captured sysfs has ':' in its names, which Windows
+      # cannot write: Git may know of those files, but does not write them.
+      - name: Let Git read names Windows cannot write
+        run: git config --global core.protectNTFS false
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/JetlinkKit/Tests/JetlinkLinuxTests/Fixtures/
 
       - name: Install Swift
         shell: pwsh
