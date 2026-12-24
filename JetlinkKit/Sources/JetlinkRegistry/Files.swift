@@ -6,6 +6,9 @@ import Foundation
   import Glibc
 #elseif canImport(Android)
   import Android
+#elseif os(Windows)
+  import JetlinkWindows
+  import ucrt
 #endif
 
 /// The filesystem calls the registry and the server make, with Python's
@@ -21,16 +24,22 @@ package enum Files {
 
   /// `os.stat(path)`, or nil for anything it would raise on.
   package static func status(_ url: URL) -> Status? {
-    var info = stat()
-    guard stat(url.path(percentEncoded: false), &info) == 0 else { return nil }
-    let type = info.st_mode & S_IFMT
-    #if canImport(Darwin)
-      let time = info.st_mtimespec
+    #if os(Windows)
+      return fileStatus(url.path(percentEncoded: false)).map {
+        Status(isFile: !$0.isDirectory, isDirectory: $0.isDirectory, size: $0.size, modified: $0.modified)
+      }
     #else
-      let time = info.st_mtim
+      var info = stat()
+      guard stat(url.path(percentEncoded: false), &info) == 0 else { return nil }
+      let type = info.st_mode & S_IFMT
+      #if canImport(Darwin)
+        let time = info.st_mtimespec
+      #else
+        let time = info.st_mtim
+      #endif
+      let modified = Double(time.tv_sec) + Double(time.tv_nsec) / 1e9
+      return Status(isFile: type == S_IFREG, isDirectory: type == S_IFDIR, size: Int64(info.st_size), modified: modified)
     #endif
-    let modified = Double(time.tv_sec) + Double(time.tv_nsec) / 1e9
-    return Status(isFile: type == S_IFREG, isDirectory: type == S_IFDIR, size: Int64(info.st_size), modified: modified)
   }
 
   static func isFile(_ url: URL) -> Bool { status(url)?.isFile ?? false }

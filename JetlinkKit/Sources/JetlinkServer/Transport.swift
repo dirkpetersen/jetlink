@@ -6,6 +6,10 @@ import Foundation
   import Glibc
 #elseif canImport(Android)
   import Android
+#elseif os(Windows)
+  import JetlinkWindows
+  import WinSDK
+  import func JetlinkWindows.socket
 #endif
 
 /// The link is unusable. The comma treats this as "fall back to the small model".
@@ -463,6 +467,13 @@ package enum Sys {
     static let keepIdle = TCP_KEEPIDLE
     static let iovMax = 1024
     package static let sendFlags = Int32(MSG_NOSIGNAL)
+  #elseif os(Windows)
+    package static let stream = SOCK_STREAM
+    static let datagram = SOCK_DGRAM
+    static let keepIdle = TCP_KEEPIDLE
+    static let iovMax = 1024
+    /// Windows has no SIGPIPE.
+    package static let sendFlags: Int32 = 0
   #else
     package static let stream = SOCK_STREAM
     static let datagram = SOCK_DGRAM
@@ -499,6 +510,8 @@ package enum Sys {
       Darwin.listen(fd, backlog)
     #elseif canImport(Glibc)
       Glibc.listen(fd, backlog)
+    #elseif os(Windows)
+      JetlinkWindows.listen(fd, backlog)
     #else
       Android.listen(fd, backlog)
     #endif
@@ -510,6 +523,8 @@ package enum Sys {
       Darwin.close(fd)
     #elseif canImport(Glibc)
       Glibc.close(fd)
+    #elseif os(Windows)
+      JetlinkWindows.close(fd)
     #else
       Android.close(fd)
     #endif
@@ -521,6 +536,8 @@ package enum Sys {
       Darwin.shutdown(fd, SHUT_RDWR)
     #elseif canImport(Glibc)
       Glibc.shutdown(fd, Int32(SHUT_RDWR))
+    #elseif os(Windows)
+      JetlinkWindows.shutdown(fd, SHUT_RDWR)
     #else
       Android.shutdown(fd, Int32(SHUT_RDWR))
     #endif
@@ -531,6 +548,8 @@ package enum Sys {
       Darwin.read(fd, buffer, count)
     #elseif canImport(Glibc)
       Glibc.read(fd, buffer, count)
+    #elseif os(Windows)
+      JetlinkWindows.recv(fd, buffer, count, 0)
     #else
       Android.read(fd, buffer, count)
     #endif
@@ -545,6 +564,8 @@ package enum Sys {
       message.msg_iov = UnsafeMutablePointer(mutating: vectors)
       message.msg_iovlen = count
       return Glibc.sendmsg(fd, &message, Int32(MSG_NOSIGNAL))
+    #elseif os(Windows)
+      JetlinkWindows.writev(fd, vectors, count)
     #else
       var message = msghdr()
       message.msg_iov = UnsafeMutablePointer(mutating: vectors)
@@ -558,6 +579,8 @@ package enum Sys {
       Darwin.connect(fd, address, length)
     #elseif canImport(Glibc)
       Glibc.connect(fd, address, length)
+    #elseif os(Windows)
+      JetlinkWindows.connect(fd, address, length)
     #else
       Android.connect(fd, address, length)
     #endif
@@ -568,6 +591,8 @@ package enum Sys {
       Darwin.accept(fd, address, length)
     #elseif canImport(Glibc)
       Glibc.accept(fd, address, length)
+    #elseif os(Windows)
+      JetlinkWindows.accept(fd, address, length)
     #else
       Android.accept(fd, address, length)
     #endif

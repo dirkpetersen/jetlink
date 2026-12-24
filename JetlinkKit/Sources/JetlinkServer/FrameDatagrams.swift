@@ -7,6 +7,10 @@ import JetlinkKit
   import Glibc
 #elseif canImport(Android)
   import Android
+#elseif os(Windows)
+  import JetlinkWindows
+  import WinSDK
+  import func JetlinkWindows.socket
 #endif
 
 /// Frames the comma sends over a phone's cable as UDP datagrams, put back
