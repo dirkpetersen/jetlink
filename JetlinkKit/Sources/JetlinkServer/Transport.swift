@@ -9,7 +9,9 @@ import Foundation
 #elseif os(Windows)
   import JetlinkWindows
   import WinSDK
-  import func JetlinkWindows.socket
+
+  /// Winsock's takes the same arguments
+  private func socket(_ family: Int32, _ type: Int32, _ proto: Int32) -> Int32 { JetlinkWindows.socket(family, type, proto) }
 #endif
 
 /// The link is unusable. The comma treats this as "fall back to the small model".

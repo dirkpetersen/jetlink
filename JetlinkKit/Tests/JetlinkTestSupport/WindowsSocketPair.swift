@@ -2,7 +2,9 @@
   import JetlinkWindows
   import WinSDK
   import func JetlinkWindows.close
-  import func JetlinkWindows.socket
+
+  /// Winsock's takes the same arguments
+  private func socket(_ family: Int32, _ type: Int32, _ proto: Int32) -> Int32 { JetlinkWindows.socket(family, type, proto) }
 
   /// Winsock has no socketpair: two ends of one TCP connection on loopback,
   /// whatever family is asked for. 0, or -1.
