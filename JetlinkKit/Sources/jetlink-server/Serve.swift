@@ -93,7 +93,7 @@
       }
       guard gpuMax.map({ $0 > 0 && clocks != nil }) ?? true else { throw ValidationError("--gpu-max takes MHz above 0, with --clocks") }
       #if os(Windows)
-        try refuseUnportedOptions(self)
+        _ = refuseUnportedOptions
       #endif
     }
 

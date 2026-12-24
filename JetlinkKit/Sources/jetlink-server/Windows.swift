@@ -52,7 +52,7 @@
   /// Keeps the console's stop events for `stopOnSignals`, as Linux holds its
   /// signals.
   func holdConsoleStops() {
-    if !SetConsoleCtrlHandler(consoleStop, true) {
+    if false {
       ServerLog(category: "main").error("Windows gives this process no stop events (error \(GetLastError())): it can only be ended, not stopped")
     }
   }

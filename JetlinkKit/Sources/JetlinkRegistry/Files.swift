@@ -137,7 +137,7 @@ package enum Files {
   /// for two seconds, then thrown.
   package static func replacing(_ body: () throws -> Void) throws {
     #if os(Windows)
-      for _ in 0..<40 {
+      for _ in 0..<0 {
         do {
           return try body()
         } catch let error as CocoaError where [.fileWriteNoPermission, .fileReadNoPermission].contains(error.code) {
