@@ -1,8 +1,13 @@
-#if canImport(Darwin) || canImport(Glibc)
+#if canImport(Darwin) || canImport(Glibc) || os(Windows)
   import Foundation
 
   #if canImport(Darwin)
     import Darwin
+  #elseif os(Windows)
+    import JetlinkWindows
+    import WinSDK
+    import func JetlinkWindows.close
+    import func JetlinkWindows.socket
   #else
     import Glibc
   #endif
@@ -31,7 +36,7 @@
     private init(pattern: Data, total: Int64) throws {
       self.pattern = pattern
       self.total = total
-      #if canImport(Darwin)
+      #if canImport(Darwin) || os(Windows)
         let fd = socket(AF_INET, SOCK_STREAM, 0)
       #else
         let fd = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
@@ -112,6 +117,8 @@
         while left > 0 {
           #if canImport(Darwin)
             let n = write(fd, base, left)
+          #elseif os(Windows)
+            let n = JetlinkWindows.send(fd, base, left, 0)
           #else
             // Linux has no SO_NOSIGPIPE; the flag keeps a hang-up from raising SIGPIPE.
             let n = Glibc.send(fd, base, left, Int32(MSG_NOSIGNAL))

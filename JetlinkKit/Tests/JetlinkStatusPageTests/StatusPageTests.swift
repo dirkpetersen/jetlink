@@ -7,7 +7,7 @@ import Testing
 struct StatusPageTests {
   // The page ships where it is served, beside jetlink-server on Linux and
   // macOS; an Android test runner has no bundle beside it.
-  #if canImport(Darwin) || canImport(Glibc)
+  #if canImport(Darwin) || canImport(Glibc) || os(Windows)
     @Test("The page is bundled with the module")
     func bundled() throws {
       let page = String(decoding: try StatusPage.page(), as: UTF8.self)

@@ -1,4 +1,4 @@
-#if os(macOS) || os(Linux)
+#if os(macOS) || os(Linux) || os(Windows)
   import Foundation
   import JetlinkKit
   import JetlinkServer
@@ -22,7 +22,11 @@
       #else
         let directory = Optional(Bundle(for: Marker.self).bundleURL.deletingLastPathComponent())
       #endif
-      let url = directory?.appending(path: "jetlink-server")
+      #if os(Windows)
+        let url = directory?.appending(path: "jetlink-server.exe")
+      #else
+        let url = directory?.appending(path: "jetlink-server")
+      #endif
       return url.flatMap { FileManager.default.isExecutableFile(atPath: $0.path) ? $0 : nil }
     }()
 
@@ -45,6 +49,14 @@
       return (process.terminationStatus, String(decoding: output, as: UTF8.self), String(decoding: errors, as: UTF8.self))
     }
   }
+
+  private let onWindows: Bool = {
+    #if os(Windows)
+      true
+    #else
+      false
+    #endif
+  }()
 
   @Suite(.enabled(if: Binary.url != nil, "the jetlink-server product is built"))
   struct ProcessTests {
@@ -90,7 +102,7 @@
     }
 
     /// SIGTERM stops it cleanly, in order: the server, then the web page.
-    @Test func sigtermStopsItCleanly() throws {
+    @Test(.disabled(if: onWindows, "no SIGTERM; windows.yml sends CTRL_BREAK")) func sigtermStopsItCleanly() throws {
       let tmp = try TemporaryDirectory()
       let page = try TCPListener(host: "127.0.0.1", port: 0).port
       let log = try tmp.file("server.log", "")
@@ -114,7 +126,9 @@
         Issue.record("never listened: \(String(decoding: (try? Data(contentsOf: log)) ?? Data(), as: UTF8.self))")
         return
       }
-      kill(process.processIdentifier, SIGTERM)
+      #if !os(Windows)
+        kill(process.processIdentifier, SIGTERM)
+      #endif
       let stopped = Date().addingTimeInterval(10)
       while process.isRunning && Date() < stopped { Thread.sleep(forTimeInterval: 0.05) }
       #expect(!process.isRunning)

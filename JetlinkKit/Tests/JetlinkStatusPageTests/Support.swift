@@ -9,6 +9,11 @@ import JetlinkTestSupport
   import Glibc
 #elseif canImport(Darwin)
   import Darwin
+#elseif os(Windows)
+  import JetlinkWindows
+  import WinSDK
+  import func JetlinkWindows.close
+  import func JetlinkWindows.socket
 #endif
 
 /// Hardware that counts what the page asks of it.
@@ -104,7 +109,7 @@ final class CountingRegistry: ModelRegistry, @unchecked Sendable {
 }
 
 // Where PageServer is: Linux and macOS, not Android.
-#if canImport(Darwin) || canImport(Glibc)
+#if canImport(Darwin) || canImport(Glibc) || os(Windows)
   /// A page server on a free port of its own, stopped with the value.
   final class RunningPage {
     let feed: PageFeed
@@ -167,6 +172,8 @@ final class CountingRegistry: ModelRegistry, @unchecked Sendable {
       while offset < bytes.count {
         #if canImport(Glibc)
           let n = bytes[offset...].withUnsafeBytes { Glibc.send(fd, $0.baseAddress, $0.count, Sys.sendFlags) }
+        #elseif os(Windows)
+          let n = bytes[offset...].withUnsafeBytes { JetlinkWindows.send(fd, $0.baseAddress, $0.count, Sys.sendFlags) }
         #else
           let n = bytes[offset...].withUnsafeBytes { Darwin.send(fd, $0.baseAddress, $0.count, Sys.sendFlags) }
         #endif

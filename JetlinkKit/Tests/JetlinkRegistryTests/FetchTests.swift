@@ -72,7 +72,7 @@ struct FetchTests {
   }
 
   // LocalServer speaks Darwin's and Glibc's sockets.
-  #if canImport(Darwin) || canImport(Glibc)
+  #if canImport(Darwin) || canImport(Glibc) || os(Windows)
     @Test func aCancelledTaskStopsTheDownload() async throws {
       let tmp = try TemporaryDirectory()
       let server = try LocalServer(total: 64 << 20)
@@ -151,7 +151,7 @@ struct FetchTests {
   }
 }
 
-#if canImport(Darwin) || canImport(Glibc)
+#if canImport(Darwin) || canImport(Glibc) || os(Windows)
   /// The download through URLSession's real HTTP stack, from a server on loopback.
   struct LocalDownloadTests {
     static let benchmark = ProcessInfo.processInfo.environment["JETLINK_BENCH"] == "1"

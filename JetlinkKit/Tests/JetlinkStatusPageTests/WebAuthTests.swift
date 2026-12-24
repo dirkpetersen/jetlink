@@ -35,8 +35,11 @@ struct WebAuthTests {
     let url = scratch.url.appending(path: "etc/web-auth.json")
     let file = AuthFile.make(password: "correct horse", iterations: 1000)
     try file.write(url)
-    let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
-    #expect(mode?.intValue == 0o600)
+    // Windows has no mode: web-password says so
+    #if !os(Windows)
+      let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
+      #expect(mode?.intValue == 0o600)
+    #endif
     #expect(try AuthFile.read(url) == file)
     let text = try String(contentsOf: url, encoding: .utf8)
     #expect(text.contains("\"kdf\" : \"pbkdf2-sha256\"") && text.contains("\"iterations\" : 1000") && !text.contains("correct horse"))
