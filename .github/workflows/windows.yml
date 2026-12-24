@@ -1,0 +1,103 @@
+# jetlink-server on Windows: the build, the Swift tests, the comma's client
+# against it, and the server as an artifact to try on a PC. The runner has no
+# GPU, so the tests run on TensorRT's fake shim and onnxruntime's CPU provider,
+# and the real shim is only compiled, into the artifact.
+name: Windows
+
+on:
+  push:
+    branches: [windows]
+    paths:
+      - "JetlinkKit/**"
+      - ".github/workflows/windows.yml"
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The Mac's and Linux's Swift (ci.yml), from swift.org
+  SWIFT_VERSION: "6.3.3"
+  SWIFT_SHA256: 235626548f249cd516d3d4d90eee980dccad46f3822dac1f8e3119b0fede94b7
+  # Pinned's onnxruntime, Microsoft's NuGet package
+  ORT_VERSION: "1.29.0"
+  ORT_SHA256: 4557021fec4da3924e2e12ff44b1cc50b176de0d2c5c7daa89ab11c208b3a454
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  server:
+    name: jetlink-server
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install Swift
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:RUNNER_TEMP 'swift.exe'
+          $v = $env:SWIFT_VERSION
+          curl.exe -fsSL --retry 3 -o $setup "https://download.swift.org/swift-$v-release/windows10/swift-$v-RELEASE/swift-$v-RELEASE-windows10.exe"
+          if ($LASTEXITCODE -ne 0) { throw "the download failed: $LASTEXITCODE" }
+          $sum = (Get-FileHash $setup -Algorithm SHA256).Hash
+          if ($sum -ne $env:SWIFT_SHA256) { throw "swift.exe does not match its pinned sha256: $sum" }
+          $p = Start-Process $setup -ArgumentList '/quiet', '/norestart' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "the Swift installer ended with $($p.ExitCode)" }
+          Remove-Item $setup
+          # what the installer set for new logins
+          foreach ($scope in 'Machine', 'User') {
+            $vars = [Environment]::GetEnvironmentVariables($scope)
+            if ($vars['SDKROOT']) { "SDKROOT=$($vars['SDKROOT'])" >> $env:GITHUB_ENV }
+            $vars['Path'] -split ';' | Where-Object { $_ -match 'Swift' } | ForEach-Object { $_ >> $env:GITHUB_PATH }
+          }
+
+      - name: Fetch onnxruntime and TensorRT's headers
+        run: |
+          swift --version
+          ort=$RUNNER_TEMP/ort
+          mkdir -p "$ort/include/onnxruntime"
+          curl -fsSL --retry 3 -o "$ort/ort.zip" "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/$ORT_VERSION/microsoft.ml.onnxruntime.$ORT_VERSION.nupkg"
+          echo "$ORT_SHA256  $ort/ort.zip" | sha256sum -c -
+          unzip -q -j "$ort/ort.zip" 'build/native/include/*' -d "$ort/include/onnxruntime"
+          unzip -q -j "$ort/ort.zip" runtimes/win-x64/native/onnxruntime.dll -d "$ort"
+          # NVIDIA's headers are the same files on every system. Windows' own
+          # tar, bsdtar, opens a deb, which Git's does not.
+          mkdir "$RUNNER_TEMP/bsdtar"
+          cp /c/Windows/System32/tar.exe "$RUNNER_TEMP/bsdtar/"
+          PATH="$(cygpath -u "$RUNNER_TEMP")/bsdtar:$PATH" scripts/build-linux.sh linux-x86_64 headers | tee "$RUNNER_TEMP/headers.txt"
+          trt=$(sed -n 's/^headers: \(.*include\)$/\1/p' "$RUNNER_TEMP/headers.txt")
+          test -f "$trt/NvInfer.h"
+          echo "ORT=$(cygpath -m "$ort")" >> "$GITHUB_ENV"
+          echo "TRT_HEADERS=$(cygpath -m "$trt")" >> "$GITHUB_ENV"
+
+      - name: Cache the build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: JetlinkKit/.build
+          key: windows-${{ env.SWIFT_VERSION }}-${{ hashFiles('JetlinkKit/Package.swift') }}
+
+      - name: Build the portable targets
+        run: |
+          for target in CWindows JetlinkWindows JetlinkLog JetlinkKit JetlinkRegistry JetlinkServer jetlink-server; do
+            echo "::group::$target"
+            swift build --package-path JetlinkKit --target "$target" -Xcc -I"$ORT/include"
+            echo "::endgroup::"
+          done
+
+      - name: Build the package and the tests
+        run: swift build --package-path JetlinkKit --build-tests -Xcc -I"$ORT/include"
+
+      - name: Run the Swift tests
+        run: |
+          # beside the program: System32 has a copy of Windows' own, an older one
+          cp "$ORT/onnxruntime.dll" "$(swift build --package-path JetlinkKit --show-bin-path | tr '\\' /)/"
+          swift test --package-path JetlinkKit --skip-build -Xcc -I"$ORT/include"
