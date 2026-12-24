@@ -19,9 +19,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
+      # Test fixtures elsewhere have ':' in their names, which Windows cannot
+      # write: Git may know those paths here, but only windows/ is written.
+      - name: Let Git read the other paths
+        run: git config --global core.protectNTFS false
+
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout: windows
 
       - name: Build, warnings are errors
         shell: cmd
