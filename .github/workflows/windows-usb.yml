@@ -70,6 +70,7 @@ jobs:
           build\jetlink-usb-check.exe
           if not errorlevel 1 exit /b 1
           if errorlevel 2 exit /b 1
+          exit /b 0
 
       - name: Upload the tool
         uses: actions/upload-artifact@v4
