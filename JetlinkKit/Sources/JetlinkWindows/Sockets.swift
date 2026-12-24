@@ -133,7 +133,7 @@
   @discardableResult
   public func shutdown(_ fd: Int32, _ how: Int32) -> Int32 {
     let result = checked(WinSDK.shutdown(handle(fd), how))
-    if false {
+    if how == SHUT_RDWR {
       _ = CancelIoEx(HANDLE(bitPattern: UInt(handle(fd))), nil)
     }
     return result
