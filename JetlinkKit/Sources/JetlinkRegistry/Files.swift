@@ -42,6 +42,15 @@ package enum Files {
     #endif
   }
 
+  /// The path as the system writes it; a Windows URL's own says `/C:/...`.
+  static func path(_ url: URL) -> String {
+    let path = url.path(percentEncoded: false)
+    #if os(Windows)
+      if path.hasPrefix("/"), path.dropFirst(2).hasPrefix(":") { return String(path.dropFirst()) }
+    #endif
+    return path
+  }
+
   static func isFile(_ url: URL) -> Bool { status(url)?.isFile ?? false }
   static func isDirectory(_ url: URL) -> Bool { status(url)?.isDirectory ?? false }
   static func exists(_ url: URL) -> Bool { status(url) != nil }

@@ -22,11 +22,7 @@
       #else
         let directory = Optional(Bundle(for: Marker.self).bundleURL.deletingLastPathComponent())
       #endif
-      #if os(Windows)
-        let url = directory?.appending(path: "jetlink-server.exe")
-      #else
-        let url = directory?.appending(path: "jetlink-server")
-      #endif
+      let url = directory?.appending(path: "jetlink-server")
       return url.flatMap { FileManager.default.isExecutableFile(atPath: $0.path) ? $0 : nil }
     }()
 
