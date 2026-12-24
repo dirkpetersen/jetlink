@@ -8,7 +8,7 @@ import JetlinkRegistry
   import Darwin
 #elseif os(Windows)
   import JetlinkWindows
-  import ucrt
+  import CRT
 #endif
 
 #if canImport(CryptoKit)

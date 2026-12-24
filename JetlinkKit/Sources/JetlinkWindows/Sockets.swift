@@ -1,6 +1,6 @@
 #if os(Windows)
   import WinSDK
-  import ucrt
+  import CRT
 
   // Winsock under the POSIX names, types and errno values the transports use,
   // so they read the same on every platform. A SOCKET is held as an Int32: a

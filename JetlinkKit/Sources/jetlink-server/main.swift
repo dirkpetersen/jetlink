@@ -6,7 +6,7 @@
   import Foundation
   import JetlinkKit
   #if os(Windows)
-    import ucrt
+    import CRT
   #endif
 
   struct JetlinkServerCommand: ParsableCommand {

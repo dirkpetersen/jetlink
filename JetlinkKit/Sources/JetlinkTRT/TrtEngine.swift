@@ -7,7 +7,7 @@ import JetlinkServer
   import Android
 #elseif os(Windows)
   import JetlinkWindows
-  import ucrt
+  import CRT
 #endif
 
 /// A TensorRT plan, loaded: the Swift form of the Python server's

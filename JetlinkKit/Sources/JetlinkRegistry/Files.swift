@@ -8,7 +8,7 @@ import Foundation
   import Android
 #elseif os(Windows)
   import JetlinkWindows
-  import ucrt
+  import CRT
 #endif
 
 /// The filesystem calls the registry and the server make, with Python's

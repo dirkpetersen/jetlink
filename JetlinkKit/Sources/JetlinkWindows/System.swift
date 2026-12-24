@@ -1,6 +1,6 @@
 #if os(Windows)
   import WinSDK
-  import ucrt
+  import CRT
 
   // Files under their POSIX names and errno values, and what else the server
   // asks of Windows. Paths are UTF-8, as URL gives them.
