@@ -1,9 +1,4 @@
 """
-Copyright (c) 2026-, Zeph Leggett.
-
-This file is part of jetlink and is licensed under the MIT License.
-See the LICENSE file in the root directory for more details.
-
 jetlink-server on Windows stops in order on a console event, as SIGTERM stops
 it elsewhere (ProcessTests.swift).
 """

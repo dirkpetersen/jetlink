@@ -127,10 +127,9 @@ jobs:
           mkdir -p "$out/bin"
           cp "$bin/jetlink-server.exe" "$out/bin/"
           cp -R "$bin"/*.resources "$out/bin/"
-          # Swift's and Visual C++'s runtimes, both made to be shipped beside a program
+          # Swift's runtime, which has Visual C++'s in it
           cp "$(cygpath -u "$LOCALAPPDATA")/Programs/Swift/Runtimes/$SWIFT_VERSION/usr/bin"/*.dll "$out/bin/"
-          vs=$('/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe' -latest -property installationPath | tr -d '\r')
-          cp "$(cygpath -u "$vs")"/VC/Redist/MSVC/14.*/x64/Microsoft.VC14*.CRT/*.dll "$out/bin/"
+          test -f "$out/bin/vcruntime140.dll"
           cp LICENSE "$out/"
           echo "$version" > "$out/VERSION"
           echo "STAGE=$out" >> "$GITHUB_ENV"
