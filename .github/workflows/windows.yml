@@ -116,6 +116,34 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Build the server for a PC, with the real TensorRT shim
+        run: |
+          version=$(sed -n "s/^__version__ = '\(.*\)'$/\1/p" jetlink/__init__.py)-dev.$(git rev-parse --short HEAD)
+          out=dist/jetlink-server-$version-windows-x86_64
+          export JETLINK_TENSORRT=$TRT_HEADERS
+          build=(swift build --package-path JetlinkKit --scratch-path build/windows -c release --product jetlink-server -Xcc -I"$ORT/include")
+          "${build[@]}"
+          bin=$("${build[@]}" --show-bin-path | tr '\\' /)
+          mkdir -p "$out/bin"
+          cp "$bin/jetlink-server.exe" "$out/bin/"
+          cp -R "$bin"/*.resources "$out/bin/"
+          # Swift's and Visual C++'s runtimes, both made to be shipped beside a program
+          cp "$(cygpath -u "$LOCALAPPDATA")/Programs/Swift/Runtimes/$SWIFT_VERSION/usr/bin"/*.dll "$out/bin/"
+          vs=$('/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe' -latest -property installationPath | tr -d '\r')
+          cp "$(cygpath -u "$vs")"/VC/Redist/MSVC/14.*/x64/Microsoft.VC14*.CRT/*.dll "$out/bin/"
+          cp LICENSE "$out/"
+          echo "$version" > "$out/VERSION"
+          echo "STAGE=$out" >> "$GITHUB_ENV"
+
+      - name: Try it with nothing but Windows on the path
+        run: |
+          export PATH=/c/Windows/System32:/usr/bin
+          test "$("$STAGE/bin/jetlink-server.exe" --version | tr -d '\r')" = "$(cat "$STAGE/VERSION")"
+          # The real shim, which says what this runner has not got; the fake never opens CUDA.
+          if "$STAGE/bin/jetlink-server.exe" backends --backend trt > trt.txt; then echo "a runner without a GPU ran TensorRT"; exit 1; fi
+          cat trt.txt
+          grep -F 'trt: not usable: no CUDA driver: nvcuda.dll' trt.txt
+
       - name: Build the package and the tests
         run: swift build --package-path JetlinkKit --build-tests -Xcc -I"$ORT/include"
 
@@ -124,3 +152,17 @@ jobs:
           # beside the program: System32 has a copy of Windows' own, an older one
           cp "$ORT/onnxruntime.dll" "$(swift build --package-path JetlinkKit --show-bin-path | tr '\\' /)/"
           swift test --package-path JetlinkKit --skip-build -Xcc -I"$ORT/include"
+
+      - name: Run the comma's client against jetlink-server
+        run: |
+          python -m pip install numpy==2.2.6 pytest==8.4.2
+          bin=$(swift build --package-path JetlinkKit --show-bin-path | tr '\\' /)
+          JETLINK_SERVER_BIN=$bin/jetlink-server.exe python -m pytest -q -rs -p tests.windows_sockets tests/test_swift_server.py tests/test_windows_stop.py
+
+      - name: Upload the server
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: jetlink-server-windows-x86_64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

@@ -21,6 +21,11 @@
   }
 
   extension in_addr {
+    public init(s_addr: in_addr_t) {
+      self.init()
+      self.s_addr = s_addr
+    }
+
     public var s_addr: in_addr_t {
       get { S_un.S_addr }
       set { S_un.S_addr = newValue }
