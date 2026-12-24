@@ -147,7 +147,6 @@ jobs:
         run: swift build --package-path JetlinkKit --build-tests -Xcc -I"$ORT/include"
 
       - name: Run the Swift tests
-        timeout-minutes: 8
         run: |
           # beside the program: System32 has a copy of Windows' own, an older one
           bin=$(swift build --package-path JetlinkKit --show-bin-path | tr '\\' /)

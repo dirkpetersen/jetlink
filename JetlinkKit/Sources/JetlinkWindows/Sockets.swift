@@ -181,7 +181,7 @@
   @discardableResult
   public func setsockopt(_ fd: Int32, _ level: Int32, _ option: Int32, _ value: UnsafeRawPointer, _ length: socklen_t) -> Int32 {
     if level == SOL_SOCKET && option == SO_REUSEADDR { return 0 }
-    if false && Int(length) == MemoryLayout<timeval>.size {
+    if level == SOL_SOCKET && (option == SO_RCVTIMEO || option == SO_SNDTIMEO) && Int(length) == MemoryLayout<timeval>.size {
       let time = value.loadUnaligned(as: timeval.self)
       var ms = DWORD(time.tv_sec) * 1000 + DWORD(time.tv_usec) / 1000
       if ms == 0 && time.tv_usec > 0 { ms = 1 }
