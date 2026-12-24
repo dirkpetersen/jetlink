@@ -273,7 +273,7 @@ static int look(char *path, int capacity) {
            "Error 2: the driver was set by hand and has no DeviceInterfaceGUIDs value. Bind it with Zadig instead.\n"
            "Another error: unplug the comma and plug it in again.\n", link->path_error);
   } else {
-    printf("WINDOWS HAS NO WINUSB DRIVER BOUND TO THE COMMA. To bind it (needs an administrator, once per USB port):\n"
+    printf("WINDOWS HAS NO WINUSB DRIVER BOUND TO THE COMMA. To bind it (needs an administrator, once):\n"
            "  1. Get Zadig from https://zadig.akeo.ie and start it.\n"
            "  2. Options > List All Devices. Choose \"jetlink\" and check that USB ID says 1209 0001.\n"
            "  3. Choose WinUSB on the right side, then Install Driver (or Replace Driver).\n"
