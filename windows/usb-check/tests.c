@@ -14,7 +14,14 @@
 #include <winusb.h>
 
 static int checks, failures;
-#define CHECK(x) (checks++, (x) ? (void)0 : (failures++, printf("tests.c:%d: %s\n", __LINE__, #x)))
+static void check(bool ok, int line, const char *what) {
+  checks++;
+  if (!ok) {
+    failures++;
+    printf("tests.c:%d: %s\n", line, what);
+  }
+}
+#define CHECK(x) check(x, __LINE__, #x)
 
 // --- the fake ------------------------------------------------------------
 
