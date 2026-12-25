@@ -1,0 +1,33 @@
+name: Mutants
+on:
+  push:
+    branches: [windows-all]
+    paths: [".github/workflows/mutants.yml"]
+permissions:
+  contents: read
+jobs:
+  swift:
+    runs-on: ubuntu-22.04
+    container: swift:6.3.3-jammy
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip python3
+      - run: echo "ORT=$(scripts/build-linux.sh linux-x86_64 ort)" >> "$GITHUB_ENV"
+      - run: python3 .github/mutants.py
+  tray:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - run: git config --global core.protectNTFS false
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: windows
+      - name: The tray's rule for a comma that cannot be opened
+        shell: bash
+        run: |
+          sed -i 's/LinkDetail.StartsWith("could not open the gadget: ")/false/' windows/tray/JetlinkTray.cs
+          git diff --stat | grep JetlinkTray.cs
+          cmd //c 'windows\tray\build.cmd'
+          if windows/tray/out-tests/Tests.exe windows/tray/out/try-with-fake-server > out.txt; then echo SURVIVED; exit 1; fi
+          grep FAIL out.txt
