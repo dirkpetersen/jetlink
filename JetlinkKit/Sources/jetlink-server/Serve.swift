@@ -121,6 +121,7 @@
         let jetsonClocks = powerMode.flatMap { JetsonClocks(modeName: $0, gpuMax: cap) }
         if quiet { hooks.quiet = QuietHooks(speed: jetsonClocks, power: gpu?.power) }
       #elseif os(Windows)
+        gadget = WinusbGadget()
         logUnportedParts(log)
       #endif
       hooks.fatal = exitOnFatal

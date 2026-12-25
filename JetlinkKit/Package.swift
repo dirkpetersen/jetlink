@@ -99,9 +99,16 @@ let package = Package(
       linkerSettings: [.linkedLibrary("dl", .when(platforms: linux))]),
     // usbdevfs's ioctls, which are macros Swift cannot import.
     .target(name: "CUsbfs"),
+    // Windows' USB; it compiles to nothing elsewhere.
+    .target(
+      name: "CWinusb",
+      linkerSettings: ["winusb", "setupapi", "cfgmgr32", "rpcrt4", "advapi32"].map { .linkedLibrary($0, .when(platforms: windows)) }),
     .target(
       name: "JetlinkServer",
-      dependencies: ["JetlinkKit", "JetlinkONNX", "JetlinkRegistry", "JetlinkLog", win32, .target(name: "CUsbfs", condition: .when(platforms: linux))]),
+      dependencies: [
+        "JetlinkKit", "JetlinkONNX", "JetlinkRegistry", "JetlinkLog", win32, .target(name: "CUsbfs", condition: .when(platforms: linux)),
+        .target(name: "CWinusb", condition: .when(platforms: windows)),
+      ]),
     .target(
       name: "JetlinkORT", dependencies: ["JetlinkKit", "JetlinkONNX", "JetlinkServer", "COrt"],
       linkerSettings: [.linkedFramework("Metal", .when(platforms: apple))]),

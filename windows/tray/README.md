@@ -9,7 +9,7 @@ It needs nothing else: .NET Framework 4.8 is part of Windows 11.
 | Grey | Stopped |
 | Yellow | Starting, preparing a model, waiting for the comma, or no frames now |
 | Green | Frames arrived in the last 3 seconds and were on time (50 ms) |
-| Red | An error, slow frames, or no answer from the server |
+| Red | An error, slow frames, no answer from the server, or a comma that cannot be opened (no WinUSB driver) |
 
 The app runs `jetlink-server serve --usb --status-port 5600 --web-auth <file>`
 and reads `/events` on 127.0.0.1 ([protocol](../../docs/control-protocol.md)).

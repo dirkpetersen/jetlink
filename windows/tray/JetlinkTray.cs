@@ -49,7 +49,7 @@ sealed class Status {
   public readonly double Started;
   public bool Open, Refused;
   public double LastContact = double.NegativeInfinity;
-  public string Link;
+  public string Link, LinkDetail;
   string server, engine, engineDetail, sha;
   double frac = double.NaN, fps, mean, p99, slow, statsAt = double.NegativeInfinity;
   readonly Dictionary<string, string> names = new Dictionary<string, string>();
@@ -63,7 +63,7 @@ sealed class Status {
     if (e == null) throw new ArgumentException("not a JSON object");
     switch (Str(e, "event")) {
       case "server": server = Str(e, "state"); break;
-      case "link": Link = Str(e, "state"); break;
+      case "link": Link = Str(e, "state"); LinkDetail = Str(e, "detail"); break;
       case "engine":
         engine = Str(e, "state");
         engineDetail = Str(e, "detail");
@@ -105,6 +105,9 @@ sealed class Status {
       return new State(Light.Yellow, engine == "building" ? "Preparing model" : "Loading model", Model + ", " + percent);
     }
     if (Link == null) return new State(Light.Yellow, "Comma connection unknown");
+    // Server.swift's words, with what to do: no driver, or another program has it.
+    if (Link == "waiting" && LinkDetail != null && LinkDetail.StartsWith("could not open the gadget: "))
+      return new State(Light.Red, "The comma cannot be opened", LinkDetail.Substring(27));
     if (Link != "connected") return new State(Light.Yellow, "Waiting for the comma", Model);
     if (now - statsAt > Fresh) return new State(Light.Yellow, "Comma connected, no frames now", Model);
     string detail = Model + ", " + Show(mean, " ms a frame") + ", " + Show(fps, " fps");

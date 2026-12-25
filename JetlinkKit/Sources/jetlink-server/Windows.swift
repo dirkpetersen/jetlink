@@ -9,7 +9,7 @@
   /// refused, rather than taken and left undone.
   func refuseUnportedOptions(_ serve: Serve) throws {
     let refused: [(asked: Bool, option: String, why: String)] = [
-      (serve.usb, "--usb", "this build has no USB link on Windows yet"),
+      (serve.sleepAfter > 0, "--sleep-after", "this build does not put a Windows PC to sleep"),
       (serve.poweroff, "--poweroff", "this build does not power a Windows PC off"),
       (serve.clocks != nil || serve.powerMode != nil, "--clocks and --power-mode", "they set a Jetson's clocks"),
       (serve.quiet, "--quiet", "Quiet Mode sets a Jetson's clocks"),

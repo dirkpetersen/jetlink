@@ -1,14 +1,15 @@
 # jetlink-server on Windows: the build, the Swift tests, the comma's client
-# against it, and the server as an artifact to try on a PC. The runner has no
+# against it, and one folder with the server and the tray app to use on a PC. The runner has no
 # GPU, so the tests run on TensorRT's fake shim and onnxruntime's CPU provider,
 # and the real shim is only compiled, into the artifact.
 name: Windows
 
 on:
   push:
-    branches: [windows]
+    branches: [windows, windows-all]
     paths:
       - "JetlinkKit/**"
+      - "windows/**"
       - ".github/workflows/windows.yml"
 
 concurrency:
@@ -119,7 +120,7 @@ jobs:
       - name: Build the server for a PC, with the real TensorRT shim
         run: |
           version=$(sed -n "s/^__version__ = '\(.*\)'$/\1/p" jetlink/__init__.py)-dev.$(git rev-parse --short HEAD)
-          out=dist/jetlink-server-$version-windows-x86_64
+          out=dist/Jetlink
           export JETLINK_TENSORRT=$TRT_HEADERS
           build=(swift build --package-path JetlinkKit --scratch-path build/windows -c release --product jetlink-server -Xcc -I"$ORT/include")
           "${build[@]}"
@@ -130,7 +131,7 @@ jobs:
           # Swift's runtime, which has Visual C++'s in it
           cp "$(cygpath -u "$LOCALAPPDATA")/Programs/Swift/Runtimes/$SWIFT_VERSION/usr/bin"/*.dll "$out/bin/"
           test -f "$out/bin/vcruntime140.dll"
-          cp LICENSE "$out/"
+          cp LICENSE windows/README.txt "$out/"
           echo "$version" > "$out/VERSION"
           echo "STAGE=$out" >> "$GITHUB_ENV"
 
@@ -142,6 +143,21 @@ jobs:
           if "$STAGE/bin/jetlink-server.exe" backends --backend trt > trt.txt; then echo "a runner without a GPU ran TensorRT"; exit 1; fi
           cat trt.txt
           grep -F 'trt: not usable: no CUDA driver: nvcuda.dll' trt.txt
+          # Without TensorRT it must fail, not drive on the CPU with a slow onnxruntime.
+          if "$STAGE/bin/jetlink-server.exe" backends; then echo "it would serve without TensorRT"; exit 1; fi
+
+      - name: Build the tray app into the same folder
+        shell: cmd
+        run: |
+          call windows\tray\build.cmd || exit /b 1
+          copy /y windows\tray\out\JetlinkTray.exe "%STAGE:/=\%\bin\" || exit /b 1
+
+      - name: The tray app with the real server, no comma plugged in
+        run: |
+          # onnxruntime's CPU stands in for the GPU this runner has not got
+          cp -R "$STAGE" "$RUNNER_TEMP/tray-test"
+          cp "$ORT/onnxruntime.dll" "$RUNNER_TEMP/tray-test/bin/"
+          windows/tray/out-tests/Tests.exe "$(cygpath -w "$RUNNER_TEMP/tray-test/bin")" real
 
       - name: Build the package and the tests
         run: swift build --package-path JetlinkKit --build-tests -Xcc -I"$ORT/include"
@@ -161,11 +177,11 @@ jobs:
           python -m pip install numpy==2.2.6 pytest==8.4.2
           python -m pytest -q -rs -p tests.windows_sockets tests/test_swift_server.py tests/test_windows_stop.py
 
-      - name: Upload the server
+      - name: Upload the folder
         if: ${{ !cancelled() && env.STAGE }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: jetlink-server-windows-x86_64
+          name: Jetlink-Windows-x86_64
           path: dist/
           if-no-files-found: error
           retention-days: 14

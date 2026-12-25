@@ -1,5 +1,6 @@
 // Tests.exe <folder with JetlinkTray.exe and the fake jetlink-server.exe>
 // The state logic, then the real processes. Ends with 1 if anything failed.
+// Tests.exe <folder> real: only the app with the real server, no comma plugged in.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -25,7 +26,7 @@ static class Tests {
     Directory.CreateDirectory(folder);
     Log.File = Path.Combine(folder, "tests.log");
     try {
-      foreach (Action test in new Action[] { Colours, StaleData, BadEvents, Delays, LogLimit, ServeCrashStop, Freeze, Unplug, Deaf, WrongPassword, CannotStart, App }) {
+      foreach (Action test in args.Length == 2 && args[1] == "real" ? new Action[] { RealServer } : new Action[] { Colours, StaleData, BadEvents, Delays, LogLimit, ServeCrashStop, Freeze, Unplug, Deaf, WrongPassword, CannotStart, App }) {
         Console.WriteLine(test.Method.Name);
         test();
       }
@@ -63,6 +64,8 @@ static class Tests {
     Shows("no answer for a minute", Light.Red, "does not answer", new Status(30));
     Shows("stream open, nothing said", Light.Yellow, "unknown", Fed());
     Shows("waiting", Light.Yellow, "Waiting for the comma", Fed("{'event':'link','state':'waiting'}", Ready));
+    Shows("no driver", Light.Red, "cannot be opened. Windows has no driver", Fed("{'event':'link','state':'waiting','detail':'could not open the gadget: Windows has no driver'}", Ready));
+    Shows("nothing plugged in", Light.Yellow, "Waiting for the comma", Fed("{'event':'link','state':'waiting','detail':'waiting for a jetlink gadget at 1209:0001'}", Ready));
     Shows("unplugged", Light.Yellow, "Waiting for the comma", Fed("{'event':'link','state':'disconnected'}", Ready));
     Shows("waiting, no frames count", Light.Yellow, "Waiting", Fed("{'event':'link','state':'waiting'}", Ready, Stats("20", "0", "18")));
     Shows("preparing", Light.Yellow, "42%", Fed(Connected, "{'event':'engine','state':'building','sha256':'aa11','frac':0.42}"));
@@ -255,6 +258,30 @@ static class Tests {
     s.StopAndWait();
   }
 
+  static void Quit(Process app) {
+    const uint WmQuit = 0x12;
+    ProcessThread main = app.Threads.Cast<ProcessThread>().OrderBy(t => t.StartTime).First();
+    Check("asked to quit", PostThreadMessage(main.Id, WmQuit, IntPtr.Zero, IntPtr.Zero));
+    Check("quits with 0", app.WaitForExit(15000) && app.ExitCode == 0);
+  }
+
+  static void RealServer() {
+    Environment.SetEnvironmentVariable("LOCALAPPDATA", folder);
+    string exe = Path.Combine(Path.GetDirectoryName(fake), "JetlinkTray.exe"), log = Path.Combine(folder, "Jetlink", "tray.log");
+    using (Process app = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })) {
+      Check("yellow, waiting for the comma", Until(() => File.Exists(log) && Count("state: Yellow, Waiting for the comma", log) == 1, 60));
+      Thread.Sleep(5000);
+      Check("the server says it waits, once", Count("waiting for a jetlink gadget at 1209:0001", log) == 1);
+      Check("the server is up", Count("jetlink-server is serving", log) == 1 && Fakes().Length == 1);
+      Check("the app signed in", Count("web page on port 5600, with sign-in", log) == 1 && Count("status: ", log) == 0);
+      Check("never red", Count("state: Red", log) == 0);
+      Quit(app);
+    }
+    Check("a clean stop, not a kill", Count("stopped the server", log) == 1 && Count("stopped the web page", log) == 1
+      && Count("exit code 0", log) == 1 && Count("killing it", log) == 0 && Fakes().Length == 0);
+    Console.WriteLine(File.ReadAllText(log));
+  }
+
   /// JetlinkTray.exe itself, with its files in the test's folder.
   static void App() {
     Environment.SetEnvironmentVariable("JETLINK_FAKE", "serve");
@@ -274,10 +301,7 @@ static class Tests {
     }
     using (Process app = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })) {
       Check("green after that", green(2));
-      const uint Quit = 0x12;
-      ProcessThread main = app.Threads.Cast<ProcessThread>().OrderBy(t => t.StartTime).First();
-      Check("asked to quit", PostThreadMessage(main.Id, Quit, IntPtr.Zero, IntPtr.Zero));
-      Check("quits with 0", app.WaitForExit(15000) && app.ExitCode == 0);
+      Quit(app);
       Check("after a clean stop", Count("fake: clean stop", log) == 1 && Count("tray ended", log) == 1 && Fakes().Length == 0);
       if (failed > 0) Console.WriteLine(File.ReadAllText(log));
     }

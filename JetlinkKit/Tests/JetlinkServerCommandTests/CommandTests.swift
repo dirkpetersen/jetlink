@@ -25,15 +25,21 @@
     #if os(Windows)
       @Test func whatWindowsCannotDoIsRefused() throws {
         for (option, arguments) in [
-          ("--usb", ["--usb"]), ("--poweroff", ["--poweroff"]), ("--quiet", ["--quiet"]), ("--power-mode", ["--power-mode", "x"]),
-          ("--power-mode", ["--clocks", "on", "--power-mode", "x"]),
+          ("--poweroff", ["--poweroff"]), ("--quiet", ["--quiet"]), ("--power-mode", ["--power-mode", "x"]),
+          ("--power-mode", ["--clocks", "on", "--power-mode", "x"]), ("--sleep-after", ["--usb", "--sleep-after", "900"]),
         ] {
           #expect { try root(arguments) } throws: { JetlinkServerCommand.message(for: $0).contains("\(option) cannot be used on Windows") }
         }
       }
+
+      /// What windows/tray passes.
+      @Test func theTrayAppsOptionsAreTaken() throws {
+        let serve = try #require(try root(["serve", "--usb", "--status-port", "5600", "--web-auth", "C:\\a b\\web-auth.json"]) as? Serve)
+        #expect(serve.usb && !serve.listen && serve.statusPort == 5600 && serve.webAuth == "C:\\a b\\web-auth.json")
+      }
     #endif
 
-    @Test(.enabled(if: installedUnit, "Windows refuses --usb and --poweroff")) func serveIsTheDefaultAndTakesWhatTheInstalledUnitPasses() throws {
+    @Test(.enabled(if: installedUnit, "Windows refuses --poweroff")) func serveIsTheDefaultAndTakesWhatTheInstalledUnitPasses() throws {
       let command = try root([
         "--usb", "--backend", "trt", "--cache", "/var/lib/jetlink", "--sleep-after", "900", "--status-port", "5600", "--poweroff",
       ])
