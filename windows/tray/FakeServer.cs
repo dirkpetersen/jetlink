@@ -4,6 +4,8 @@
 //   serve    frames on time        freeze   frames stop after 2 s
 //   deaf     serve, but ignores Ctrl+C
 //   unplug   serve, and the comma goes after 3 s
+//   models   serve, and the model changes after 8 s and 16 s; the list does not have the last
+// It has the list of models in the tour and in "models", else no network for it.
 using System;
 using System.Globalization;
 using System.IO;
@@ -17,6 +19,7 @@ static class FakeServer {
   static readonly string mode = Environment.GetEnvironmentVariable("JETLINK_FAKE") ?? "tour";
   static readonly string cookie = "jetlink_session=" + Guid.NewGuid().ToString("N");
   static string password;
+  static volatile int catalogs;
 
   static int Main(string[] args) {
     string file = Option(args, "--file"), auth = Option(args, "--web-auth");
@@ -66,18 +69,27 @@ static class FakeServer {
     string first = reader.ReadLine() ?? "", headers = "", line;
     while (!string.IsNullOrEmpty(line = reader.ReadLine())) headers += line + "\n";
     if (first.StartsWith("POST /api/login ")) {
-      int length = 0;
-      foreach (string h in headers.Split('\n')) if (h.StartsWith("Content-Length: ")) length = int.Parse(h.Substring(16));
-      var body = new char[length];
-      reader.ReadBlock(body, 0, length);
-      bool right = headers.Contains("X-Jetlink: 1\n") && headers.Contains("Content-Type: application/json\n")
-        && new string(body) == "{\"password\":\"" + password + "\"}";
+      bool right = Posted(reader, headers) == "{\"password\":\"" + password + "\"}";
       Send(stream, right ? "200 OK" : "401 Unauthorized", right ? "Set-Cookie: " + cookie + "; Path=/; HttpOnly\r\n" : "", "{}");
+    } else if (first.StartsWith("POST /api/command ")) {
+      bool right = Posted(reader, headers) == "{\"cmd\":\"catalog\"}" && headers.Contains("Cookie: " + cookie + "\n");
+      Console.Error.WriteLine(right ? "fake: asked for the list" : "fake: refused a command");
+      if (right) catalogs++;
+      Send(stream, right ? "200 OK" : "403 Forbidden", "", "{}");
     } else if (first.StartsWith("GET /events ")) {
       if (headers.Contains("Cookie: " + cookie + "\n")) Events(stream); else Send(stream, "401 Unauthorized", "", "{}");
     } else {
       Send(stream, "200 OK", "", "This is the fake server. The real one shows its status page here.");
     }
+  }
+
+  /// The body of a POST with the headers the real server wants, else null.
+  static string Posted(StreamReader reader, string headers) {
+    int length = 0;
+    foreach (string h in headers.Split('\n')) if (h.StartsWith("Content-Length: ")) length = int.Parse(h.Substring(16));
+    var body = new char[length];
+    reader.ReadBlock(body, 0, length);
+    return headers.Contains("X-Jetlink: 1\n") && headers.Contains("Content-Type: application/json\n") ? new string(body) : null;
   }
 
   static void Send(Stream stream, string status, string headers, string body) {
@@ -104,17 +116,25 @@ static class FakeServer {
     Event(stream, "inventory", "\"models\":[{\"sha256\":\"abcdef0123456789\",\"name\":\"Fake Model\"}]");
     Stats(stream, "17.4", 0, 60);
     string before = "";
+    int listed = 0;
     while (true) {
       double s = (DateTime.UtcNow - started).TotalSeconds;
       bool tour = mode == "tour";
       string link = (tour ? s >= 8 && s < 50 : mode != "unplug" || s < 3) ? "connected" : "waiting";
       string engine = tour && s >= 8 && s < 18 ? "building" : "ready";
-      if (link + engine != before || engine == "building") {
-        Event(stream, "link", "\"state\":\"" + link + "\"");
-        Event(stream, "engine", "\"state\":\"" + engine + "\",\"sha256\":\"abcdef0123456789\",\"frac\":" + ((s - 8) / 10).ToString("0.00", CultureInfo.InvariantCulture));
+      string sha = mode != "models" || s < 8 ? "abcdef0123456789" : s < 16 ? "1111111111111111" : "2222222222222222";
+      if (listed != catalogs) {
+        listed = catalogs;
+        Event(stream, "catalog", mode != "models" && !tour ? "\"error\":\"no network\",\"models\":[]" : "\"error\":null,\"models\":["
+          + "{\"sha256\":\"1111111111111111\",\"name\":\"Other Model v1.3 (December 17, 2026)\"},"
+          + "{\"sha256\":\"abcdef0123456789\",\"name\":\"Fake Model v1.1 (November 20, 2026)\"}]");
       }
-      before = link + engine;
-      if (mode == "serve" || mode == "deaf" || mode == "unplug" && s < 3 || mode == "freeze" && s < 2 || tour && s >= 18 && s < 36) Stats(stream, "17.4", 0);
+      if (link + engine + sha != before || engine == "building") {
+        Event(stream, "link", "\"state\":\"" + link + "\"");
+        Event(stream, "engine", "\"state\":\"" + engine + "\",\"sha256\":\"" + sha + "\",\"frac\":" + ((s - 8) / 10).ToString("0.00", CultureInfo.InvariantCulture));
+      }
+      before = link + engine + sha;
+      if (mode == "serve" || mode == "models" || mode == "deaf" || mode == "unplug" && s < 3 || mode == "freeze" && s < 2 || tour && s >= 18 && s < 36) Stats(stream, "17.4", 0);
       if (tour && s >= 36 && s < 43) Stats(stream, "71.0", 9);
       Thread.Sleep(1000);
     }

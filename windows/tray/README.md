@@ -17,6 +17,10 @@ The server makes the page's password at the first start; **Show status page
 password** shows it, with a button to copy it. If you change it on the page, the app cannot sign in any
 more: press Stop, delete `web-password.bin`, press Start.
 
+The menu and the log name the loaded model with its version and date, from the
+server's list of models, found by the model's sha256. For a model that is not
+in the list they show the start of the sha256: `Model be6030a8`.
+
 The log (`tray.log`, at most two files of 5 MB) and the password files are in
 `%LOCALAPPDATA%\Jetlink`.
 

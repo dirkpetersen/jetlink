@@ -17,6 +17,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -33,8 +34,13 @@ sealed class State {
   public readonly string Text, Detail;
   public State(Light light, string text, string detail = "") { Light = light; Text = text; Detail = detail; }
   public string Line { get { return Detail == "" ? Text : Text + ". " + Detail; } }
-  /// NotifyIcon throws on more than 63 characters.
-  public string Tooltip { get { string s = "Jetlink: " + Line; return s.Length <= 63 ? s : s.Substring(0, 60) + "..."; } }
+  /// NotifyIcon throws on more than 63 characters: no model's date, and cut between two words.
+  public string Tooltip {
+    get {
+      string s = "Jetlink: " + Regex.Replace(Line, @" \([A-Za-z]+ \d{1,2}, \d{4}\)", "");
+      return s.Length <= 63 ? s : s.Substring(0, s.LastIndexOf(' ', 60)).TrimEnd(',') + "...";
+    }
+  }
 }
 
 /// What the server's event stream (docs/control-protocol.md) has said since
@@ -49,10 +55,11 @@ sealed class Status {
   public readonly double Started;
   public bool Open, Refused;
   public double LastContact = double.NegativeInfinity;
-  public string Link, LinkDetail;
+  public string Link, LinkDetail, CatalogError;
   string server, engine, engineDetail, sha;
   double frac = double.NaN, fps, mean, p99, slow, statsAt = double.NegativeInfinity;
-  readonly Dictionary<string, string> names = new Dictionary<string, string>();
+  /// Names by the whole sha256: the server's own records, and the model index.
+  readonly Dictionary<string, string> names = new Dictionary<string, string>(), listed = new Dictionary<string, string>();
 
   public Status(double started) { Started = started; }
 
@@ -70,12 +77,10 @@ sealed class Status {
         sha = Str(e, "sha256");
         frac = Num(e, "frac");
         break;
-      case "inventory":
-        foreach (object item in Get(e, "models") as object[] ?? new object[0]) {
-          var model = item as Dictionary<string, object>;
-          string id = Str(model, "sha256"), name = Str(model, "name");
-          if (id != null && !string.IsNullOrEmpty(name)) names[id] = name;
-        }
+      case "inventory": Names(e, names); break;
+      case "catalog":
+        Names(e, listed);
+        CatalogError = Str(e, "error");
         break;
       case "stats":
         // NaN compares false, so a report with no time is dropped too.
@@ -90,6 +95,22 @@ sealed class Status {
         break;
     }
   }
+
+  static void Names(Dictionary<string, object> e, Dictionary<string, string> into) {
+    // Backwards, so that of two rows with one sha256 the first wins, as in the server.
+    foreach (object item in (Get(e, "models") as object[] ?? new object[0]).Reverse()) {
+      var model = item as Dictionary<string, object>;
+      string id = Str(model, "sha256"), name = Str(model, "name");
+      if (id != null && !string.IsNullOrEmpty(name)) into[id] = name;
+    }
+  }
+
+  /// The name of the model that is loaded; null with none, or when the server does not say.
+  public string Loaded(double now) {
+    return engine == "ready" && sha != null && (Open || now - LastContact <= Fresh) ? Model : null;
+  }
+  /// The loaded model's sha256 while the model index has not named it.
+  public string Unlisted { get { return engine == "ready" && sha != null && !listed.ContainsKey(sha) ? sha : null; } }
 
   public State Judge(double now) {
     if (Refused) return new State(Light.Red, "Status unknown, the server refused the sign-in", "See the log");
@@ -124,7 +145,7 @@ sealed class Status {
       string name;
       if (engine == "none") return "No model in use";
       if (sha == null) return "Model unknown";
-      return names.TryGetValue(sha, out name) ? name : "Model " + sha.Substring(0, Math.Min(8, sha.Length));
+      return listed.TryGetValue(sha, out name) || names.TryGetValue(sha, out name) ? name : "Model " + sha.Substring(0, Math.Min(8, sha.Length));
     }
   }
 
@@ -148,7 +169,8 @@ sealed class StatusReader {
   public readonly Status Status;
   readonly string site, password;
   volatile bool ended;
-  string cookie, lastProblem;
+  readonly HashSet<string> asked = new HashSet<string>();
+  string cookie, lastProblem, catalogProblem;
 
   public StatusReader(int port, string password) {
     site = "http://127.0.0.1:" + port;
@@ -186,6 +208,10 @@ sealed class StatusReader {
           if (!line.StartsWith("data: ")) continue;
           try {
             Status.Apply(line.Substring(6), Clock.Now, (DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds);
+            // On a thread of its own, so a slow answer never holds up the frame reports.
+            if (Status.Unlisted != null && asked.Add(Status.Unlisted)) ThreadPool.QueueUserWorkItem(_ => AskCatalog());
+            if (Status.CatalogError != null && Status.CatalogError != catalogProblem) Log.Write("status: the server could not get the list of models: " + Status.CatalogError);
+            catalogProblem = Status.CatalogError;
           } catch (Exception e) {
             if (!(e is ArgumentException || e is InvalidOperationException)) throw;
             Log.Write("status: skipped an event that cannot be read: " + e.Message);
@@ -205,13 +231,18 @@ sealed class StatusReader {
     return Request("/events").GetResponse();
   }
 
+  /// The list with the models' names comes as an event. The server fetches it
+  /// only when it has none or one over an hour old.
+  void AskCatalog() {
+    try {
+      using (Post("/api/command", new { cmd = "catalog" }).GetResponse()) { }
+    } catch (Exception e) {
+      if (!ended) Log.Write("status: the server did not take the request for the list of models: " + e.Message);
+    }
+  }
+
   void SignIn() {
-    HttpWebRequest request = Request("/api/login");
-    request.Method = "POST";
-    request.ContentType = "application/json";
-    request.Headers["X-Jetlink"] = "1";
-    byte[] body = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(new { password = password }));
-    using (Stream stream = request.GetRequestStream()) stream.Write(body, 0, body.Length);
+    HttpWebRequest request = Post("/api/login", new { password = password });
     try {
       using (WebResponse response = request.GetResponse()) cookie = (response.Headers["Set-Cookie"] ?? "").Split(';')[0];
     } catch (WebException e) {
@@ -220,6 +251,16 @@ sealed class StatusReader {
       lock (Status) Status.Refused = true;
       throw new InvalidOperationException("the page's password was changed. For a new one: Stop, delete web-password.bin beside this log, Start.");
     }
+  }
+
+  HttpWebRequest Post(string path, object fields) {
+    HttpWebRequest request = Request(path);
+    request.Method = "POST";
+    request.ContentType = "application/json";
+    request.Headers["X-Jetlink"] = "1";
+    byte[] body = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(fields));
+    using (Stream stream = request.GetRequestStream()) stream.Write(body, 0, body.Length);
+    return request;
   }
 
   HttpWebRequest Request(string path) {
@@ -327,6 +368,12 @@ sealed class Supervisor {
     if (!wanted) return new State(Light.Grey, "Stopped");
     if (failure == null) return new State(Light.Yellow, "Starting");
     return new State(Light.Red, failure, "Next try in " + Math.Ceiling(Math.Max(0, restartAt - Clock.Now)) + " s");
+  }
+
+  /// The loaded model's name, or null.
+  public string Model() {
+    if (process == null || stopping) return null;
+    lock (reader.Status) return reader.Status.Loaded(Clock.Now);
   }
 
   void Exited() {
@@ -513,10 +560,10 @@ sealed class TrayApp : ApplicationContext {
   readonly NotifyIcon icon = new NotifyIcon();
   readonly Dictionary<Light, Icon> icons = new Dictionary<Light, Icon>();
   readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 500 };
-  readonly ToolStripMenuItem line = new ToolStripMenuItem { Enabled = false };
+  readonly ToolStripMenuItem line = new ToolStripMenuItem { Enabled = false }, modelLine = new ToolStripMenuItem { Enabled = false, Visible = false };
   readonly ToolStripMenuItem startStop, autostart, keepAwake;
   bool awake, warnedBattery;
-  string shown, tickProblem;
+  string shown, shownModel, tickProblem;
   PasswordDialog dialog;
 
   [STAThread]
@@ -564,7 +611,7 @@ sealed class TrayApp : ApplicationContext {
     }) { Checked = !0.Equals(Registry.GetValue(@"HKEY_CURRENT_USER\" + OwnKey, "KeepAwake", 1)) };
     icon.ContextMenuStrip = new ContextMenuStrip();
     icon.ContextMenuStrip.Items.AddRange(new ToolStripItem[] {
-      line, new ToolStripSeparator(), startStop,
+      line, modelLine, new ToolStripSeparator(), startStop,
       new ToolStripMenuItem("Open status page", null, (s, e) => Shell("http://127.0.0.1:" + Port + "/")),
       new ToolStripMenuItem("Show status page password", null, (s, e) => ShowPassword()),
       new ToolStripMenuItem("Open log", null, (s, e) => Shell(Log.File)),
@@ -601,9 +648,11 @@ sealed class TrayApp : ApplicationContext {
 
   void Tick() {
     State state;
+    string model = null;
     try {
       supervisor.Tick();
       state = supervisor.State();
+      model = supervisor.Model();
       KeepAwake(keepAwake.Checked && supervisor.CommaConnected);
       if (!warnedBattery && SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline) {
         warnedBattery = true;
@@ -618,6 +667,10 @@ sealed class TrayApp : ApplicationContext {
     }
     if (shown != state.Text) Log.Write("state: " + state.Light + ", " + state.Line);
     shown = state.Text;
+    if (model != null && model != shownModel) Log.Write("loaded: " + model);
+    shownModel = model ?? shownModel;
+    modelLine.Visible = model != null;
+    modelLine.Text = ("Loaded: " + model).Replace("&", "&&");
     icon.Icon = icons[state.Light];
     icon.Text = state.Tooltip;
     line.Text = (state.Line + (Log.Problem == null ? "" : ". The log cannot be written: " + Log.Problem)).Replace("&", "&&");

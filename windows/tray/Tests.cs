@@ -27,7 +27,7 @@ static class Tests {
     Directory.CreateDirectory(folder);
     Log.File = Path.Combine(folder, "tests.log");
     try {
-      foreach (Action test in args.Length == 2 && args[1] == "real" ? new Action[] { RealServer } : new Action[] { Colours, StaleData, BadEvents, Delays, LogLimit, CopyPassword, ServeCrashStop, Freeze, Unplug, Deaf, WrongPassword, CannotStart, App }) {
+      foreach (Action test in args.Length == 2 && args[1] == "real" ? new Action[] { RealServer } : new Action[] { Colours, StaleData, BadEvents, Delays, LogLimit, CopyPassword, Names, ServeCrashStop, ModelChanges, Freeze, Unplug, Deaf, WrongPassword, CannotStart, App }) {
         Console.WriteLine(test.Method.Name);
         test();
       }
@@ -86,7 +86,30 @@ static class Tests {
     Status refused = Fed(Connected, Ready, Stats("20", "0", "18"));
     refused.Refused = true;
     Shows("sign-in refused", Light.Red, "Status unknown", refused);
-    Check("the tooltip fits", new State(Light.Red, new string('x', 200)).Tooltip.Length == 63);
+    Check("the tooltip fits", new State(Light.Red, string.Concat(Enumerable.Repeat("word ", 40))).Tooltip.Length <= 63);
+    Check("one long word too", new State(Light.Red, new string('x', 200)).Tooltip.Length <= 63);
+  }
+
+  static void Names() {
+    const string list = "{'event':'catalog','error':null,'models':[{'sha256':'aa22','name':'Other'},"
+      + "{'sha256':'aa11','name':'Fairy Tale Model v1.1 (November 20, 2026)'},{'sha256':'aa11','name':'Its twin'}]}";
+    const string inventory = "{'event':'inventory','loaded':'aa22','models':[{'sha256':'aa11','name':'Old name'}]}";
+    Status status = Fed(Connected, Ready, inventory, list, Stats("19.9", "0", "18.6"));
+    Shows("listed", Light.Green, "on time. Fairy Tale Model v1.1 (November 20, 2026), 17.4 ms a frame", status);
+    Check("in the menu", status.Loaded(100) == "Fairy Tale Model v1.1 (November 20, 2026)" && status.Unlisted == null);
+    string tooltip = status.Judge(100).Tooltip;
+    Check("short in the tooltip: " + tooltip, tooltip == "Jetlink: Serving, frames on time. Fairy Tale Model v1.1...");
+    status.Apply("{\"event\":\"catalog\",\"error\":\"no network\",\"models\":[]}", 100, 5000);
+    Shows("a failed list changes nothing", Light.Green, "Fairy Tale Model v1.1 (", status);
+    Check("and is kept for the log", status.CatalogError == "no network");
+    status.Apply("{\"event\":\"engine\",\"state\":\"ready\",\"sha256\":\"aa1122334455\"}", 100, 5000);
+    Shows("not in the list", Light.Green, "on time. Model aa112233, ", status);
+    Check("so ask for it", status.Loaded(100) == "Model aa112233" && status.Unlisted == "aa1122334455");
+    status.Apply("{\"event\":\"engine\",\"state\":\"building\",\"sha256\":\"aa22\"}", 100, 5000);
+    Check("one in preparation is not loaded", status.Loaded(100) == null && status.Unlisted == null);
+    status = Fed(Connected, Ready, list);
+    status.Open = false;
+    Check("not known from a silent server", status.Loaded(102) != null && status.Loaded(104) == null);
   }
 
   static void StaleData() {
@@ -241,6 +264,24 @@ static class Tests {
     Check("no server left", Fakes().Length == 0);
   }
 
+  static void ModelChanges() {
+    int asked = Count("fake: asked for the list");
+    Supervisor s = Run("models");
+    Check("name, version and date", Becomes(s, Light.Green, "on time. Fake Model v1.1 (November 20, 2026), 17.4 ms", 20));
+    Check("also by itself", s.Model() == "Fake Model v1.1 (November 20, 2026)");
+    Check("follows a change", Becomes(s, Light.Green, "on time. Other Model v1.3 (December 17, 2026), ", 20) && s.Model() == "Other Model v1.3 (December 17, 2026)");
+    Check("asked once for both", Count("fake: asked for the list") == asked + 1);
+    Check("one that is not listed", Becomes(s, Light.Green, "on time. Model 22222222, ", 20));
+    Check("asked once more, not again", !Until(() => Count("fake: asked for the list") > asked + 2, 5, s) && Count("fake: asked for the list") == asked + 2);
+    s.StopAndWait();
+    Check("no name when stopped", s.Model() == null);
+    int errors = Count("list of models: no network");
+    s = Run("serve");
+    Check("no network for the list is logged", Until(() => Count("list of models: no network") == errors + 1, 20, s));
+    Check("and stays green, with the server's own name", Becomes(s, Light.Green, "on time. Fake Model, ", 5));
+    s.StopAndWait();
+  }
+
   static void Freeze() {
     Supervisor s = Run("freeze");
     Check("green first", Becomes(s, Light.Green, "on time", 20));
@@ -321,6 +362,7 @@ static class Tests {
 
     using (Process app = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })) {
       Check("the app gets green", green(1));
+      Check("and logs the model", Until(() => Count("loaded: Fake Model", log) == 1, 5));
       Check("and keeps the computer awake", Count("keeping the computer awake", log) == 1);
       using (Process second = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })) {
         Check("a second app only says so", Until(() => { second.Refresh(); return second.MainWindowTitle == "Jetlink"; }, 15) && Fakes().Length == 1);
