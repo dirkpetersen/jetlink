@@ -99,6 +99,8 @@ static class Tests {
     Check("in the menu", status.Loaded(100) == "Fairy Tale Model v1.1 (November 20, 2026)" && status.Unlisted == null);
     string tooltip = status.Judge(100).Tooltip;
     Check("short in the tooltip: " + tooltip, tooltip == "Jetlink: Serving, frames on time. Fairy Tale Model v1.1...");
+    tooltip = Fed("{'event':'link','state':'waiting'}", Ready, list).Judge(100).Tooltip;
+    Check("and with no date: " + tooltip, tooltip == "Jetlink: Waiting for the comma. Fairy Tale Model v1.1");
     status.Apply("{\"event\":\"catalog\",\"error\":\"no network\",\"models\":[]}", 100, 5000);
     Shows("a failed list changes nothing", Light.Green, "Fairy Tale Model v1.1 (", status);
     Check("and is kept for the log", status.CatalogError == "no network");
