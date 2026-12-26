@@ -14,7 +14,7 @@ It needs nothing else: .NET Framework 4.8 is part of Windows 11.
 The app runs `jetlink-server serve --usb --status-port 5600 --web-auth <file>`
 and reads `/events` on 127.0.0.1 ([protocol](../../docs/control-protocol.md)).
 The server makes the page's password at the first start; **Show status page
-password** shows it. If you change it on the page, the app cannot sign in any
+password** shows it, with a button to copy it. If you change it on the page, the app cannot sign in any
 more: press Stop, delete `web-password.bin`, press Start.
 
 The log (`tray.log`, at most two files of 5 MB) and the password files are in

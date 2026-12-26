@@ -12,6 +12,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using System.Windows.Forms;
 
 static class Tests {
   static int passed, failed;
@@ -26,7 +27,7 @@ static class Tests {
     Directory.CreateDirectory(folder);
     Log.File = Path.Combine(folder, "tests.log");
     try {
-      foreach (Action test in args.Length == 2 && args[1] == "real" ? new Action[] { RealServer } : new Action[] { Colours, StaleData, BadEvents, Delays, LogLimit, ServeCrashStop, Freeze, Unplug, Deaf, WrongPassword, CannotStart, App }) {
+      foreach (Action test in args.Length == 2 && args[1] == "real" ? new Action[] { RealServer } : new Action[] { Colours, StaleData, BadEvents, Delays, LogLimit, CopyPassword, ServeCrashStop, Freeze, Unplug, Deaf, WrongPassword, CannotStart, App }) {
         Console.WriteLine(test.Method.Name);
         test();
       }
@@ -130,6 +131,35 @@ static class Tests {
     Log.Limit = limit;
     Log.Write("back");
     Check("and that it can again", Log.Problem == null);
+  }
+
+  /// The dialog with a clipboard of its own, on a thread like the app's.
+  static void CopyPassword() {
+    Exception error = null;
+    var thread = new Thread(() => {
+      try {
+        DataObject got = null;
+        bool locked = true;
+        using (var dialog = new PasswordDialog("fake-secret", data => { if (locked) throw new ExternalException("locked"); got = data; })) {
+          dialog.Show();
+          Check("says nothing before", dialog.Said.Text == "");
+          dialog.AcceptButton.PerformClick();
+          Check("a locked clipboard is said", dialog.Said.Text.StartsWith("Could not copy") && dialog.Said.Text.Contains("by hand"));
+          Check("and logged without the password", Count("not copied: locked") == 1 && Count("fake-secret") == 0);
+          locked = false;
+          dialog.AcceptButton.PerformClick();
+          Check("copied, and said", got != null && got.GetText() == "fake-secret" && dialog.Said.Text == "Copied");
+          Check("not for the clipboard's history or cloud", new[] { "ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" }
+            .All(name => got.GetDataPresent(name) && ((MemoryStream)got.GetData(name)).ToArray().SequenceEqual(new byte[4])));
+          dialog.CancelButton.PerformClick();
+          Check("Close closes it", dialog.IsDisposed);
+        }
+      } catch (Exception e) { error = e; }
+    });
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+    Check("no exception " + error, error == null);
   }
 
   // The real processes, with the fake server.

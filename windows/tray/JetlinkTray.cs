@@ -450,6 +450,61 @@ static class Log {
   }
 }
 
+/// The status page's password, to copy with a button or to select by hand.
+sealed class PasswordDialog : Form {
+  public readonly Label Said;
+
+  public PasswordDialog(string password, Action<DataObject> setClipboard) {
+    Text = "Jetlink status page password";
+    // Windows gives this font at the screen's scale, and every size here comes from it.
+    AutoScaleMode = AutoScaleMode.None;
+    Font = SystemFonts.MessageBoxFont;
+    int em = Font.Height;
+    FormBorderStyle = FormBorderStyle.FixedDialog;
+    MaximizeBox = MinimizeBox = ShowIcon = false;
+    StartPosition = FormStartPosition.CenterScreen;
+    AutoSize = true;
+    AutoSizeMode = AutoSizeMode.GrowAndShrink;
+    // The app has no window to be in front with, so start above all others.
+    TopMost = true;
+    Shown += (s, e) => { Activate(); TopMost = false; };
+
+    var box = new TextBox { Text = password, ReadOnly = true, AccessibleName = "Password", Width = Math.Max(20 * em, TextRenderer.MeasureText(password, Font).Width + em) };
+    Said = new Label { AutoSize = true, MinimumSize = new Size(0, 3 * em), MaximumSize = new Size(box.Width, 0) };
+    var copy = new Button { Text = "Copy password", AutoSize = true, Padding = new Padding(em / 2, 0, em / 2, 0) };
+    var close = new Button { Text = "Close", AutoSize = true, Padding = copy.Padding };
+    copy.Click += (s, e) => Said.Text = Copy(password, setClipboard);
+    close.Click += (s, e) => Close();
+    AcceptButton = copy;
+    CancelButton = close;
+
+    var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Anchor = AnchorStyles.Right };
+    buttons.Controls.AddRange(new Control[] { copy, close });
+    var rows = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, Padding = new Padding(em / 2) };
+    rows.Controls.AddRange(new Control[] { box, Said, buttons });
+    Controls.Add(rows);
+  }
+
+  /// Returns what to tell the user.
+  public static string Copy(string password, Action<DataObject> setClipboard) {
+    var data = new DataObject();
+    data.SetText(password);
+    // Windows' names to keep it out of the clipboard's history and cloud: a DWORD 0 each.
+    foreach (string name in new[] { "ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" })
+      data.SetData(name, new MemoryStream(new byte[4]));
+    try {
+      setClipboard(data);
+      return "Copied";
+    } catch (ExternalException e) {
+      Log.Write("the password was not copied: " + e.Message);
+      return "Could not copy, another program may be using the clipboard. Try again, or select the password and copy it by hand.";
+    }
+  }
+
+  /// Stays after the app ends. Tries for half a second while another program has the clipboard.
+  public static void SetClipboard(DataObject data) { Clipboard.SetDataObject(data, true, 5, 100); }
+}
+
 sealed class TrayApp : ApplicationContext {
   const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", OwnKey = @"Software\JetlinkTray";
   const int Port = 5600;
@@ -462,6 +517,7 @@ sealed class TrayApp : ApplicationContext {
   readonly ToolStripMenuItem startStop, autostart, keepAwake;
   bool awake, warnedBattery;
   string shown, tickProblem;
+  PasswordDialog dialog;
 
   [STAThread]
   static int Main() {
@@ -510,7 +566,7 @@ sealed class TrayApp : ApplicationContext {
     icon.ContextMenuStrip.Items.AddRange(new ToolStripItem[] {
       line, new ToolStripSeparator(), startStop,
       new ToolStripMenuItem("Open status page", null, (s, e) => Shell("http://127.0.0.1:" + Port + "/")),
-      new ToolStripMenuItem("Show status page password", null, (s, e) => MessageBox.Show(supervisor.PagePassword(), "Jetlink status page password")),
+      new ToolStripMenuItem("Show status page password", null, (s, e) => ShowPassword()),
       new ToolStripMenuItem("Open log", null, (s, e) => Shell(Log.File)),
       new ToolStripSeparator(), autostart, keepAwake, new ToolStripSeparator(),
       new ToolStripMenuItem("Quit", null, (s, e) => ExitThread()),
@@ -523,6 +579,14 @@ sealed class TrayApp : ApplicationContext {
     icon.Visible = true;
     WarnLid();
     timer.Start();
+  }
+
+  void ShowPassword() {
+    string password = supervisor.PagePassword();
+    // Never two, and never an old one: the password can change.
+    if (dialog != null) dialog.Close();
+    dialog = new PasswordDialog(password, PasswordDialog.SetClipboard);
+    dialog.Show();
   }
 
   void SessionEnded(object sender, SessionEndedEventArgs e) { ExitThread(); }
