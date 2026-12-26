@@ -8,7 +8,7 @@ permissions:
 jobs:
   tray:
     runs-on: windows-2022
-    timeout-minutes: 25
+    timeout-minutes: 8
     steps:
       - run: git config --global core.protectNTFS false
       - uses: actions/checkout@v4
@@ -19,8 +19,3 @@ jobs:
             .github
       - run: .\.github\check\check.ps1
         shell: pwsh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots
-          path: "*.png"
