@@ -7,7 +7,7 @@ name: Windows
 
 on:
   push:
-    branches: [windows]
+    branches: [windows, windows-net]
     paths: &paths
       - "JetlinkKit/**"
       - "windows/**"
@@ -189,6 +189,10 @@ jobs:
         run: |
           python -m pip install numpy==2.2.6 pytest==8.4.2
           python -m pytest -q -rs -p tests.windows_sockets tests/test_swift_server.py tests/test_windows_stop.py
+
+      - name: The server dials the comma's address on a network cable
+        if: ${{ !cancelled() && env.JETLINK_SERVER_BIN }}
+        run: python -m tests.dial_check "$JETLINK_SERVER_BIN"
 
       - name: Upload the folder
         if: ${{ !cancelled() && env.STAGE }}
