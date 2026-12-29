@@ -239,13 +239,17 @@ jobs:
             cp /tmp/Server.swift $file
             sed -i "$2" $file
             if cmp -s $file /tmp/Server.swift; then echo "$1: the edit changed nothing"; exit 1; fi
-            LD_LIBRARY_PATH="$ORT/lib" timeout 600 swift test --package-path JetlinkKit -Xcc -I"$ORT/include" --filter 'firstCommaKeepsTheServer|silentDial' > /tmp/out.txt 2>&1 && { echo "$1: the tests still pass"; exit 1; }
+            LD_LIBRARY_PATH="$ORT/lib" timeout 600 swift test --package-path JetlinkKit -Xcc -I"$ORT/include" --filter 'firstCommaKeepsTheServer|silentDial|oneByteIsNoComma' > /tmp/out.txt 2>&1 && { echo "$1: the tests still pass"; exit 1; }
             grep -a 'recorded an issue' /tmp/out.txt || { cat /tmp/out.txt; exit 1; }
             echo "$1: caught"
           }
           mutant "neither link waits for the other" 's/configuration.usb && dialTarget != nil && currentLink.state == .connected/false/'
           mutant "a connection alone is a comma" 's/guard configuration.usb else { return true }/return true/'
           mutant "each failed dial is logged" 's/if said.insert(why).inserted/if true/'
+          cp /tmp/Server.swift $file
+          file=JetlinkKit/Sources/JetlinkServer/Transport.swift
+          cp $file /tmp/Server.swift
+          mutant "one byte is a comma" 's/if n >= Wire.headerSize {/return true; if n >= Wire.headerSize {/'
           cp /tmp/Server.swift $file
 
       - name: Run LiteRT's GPU on Mesa's software Vulkan
