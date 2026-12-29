@@ -239,7 +239,7 @@ jobs:
             cp /tmp/Server.swift $file
             sed -i "$2" $file
             if cmp -s $file /tmp/Server.swift; then echo "$1: the edit changed nothing"; exit 1; fi
-            LD_LIBRARY_PATH="$ORT/lib" swift test --package-path JetlinkKit -Xcc -I"$ORT/include" --filter 'firstCommaKeepsTheServer|silentDial' > /tmp/out.txt 2>&1 && { echo "$1: the tests still pass"; exit 1; }
+            LD_LIBRARY_PATH="$ORT/lib" timeout 600 swift test --package-path JetlinkKit -Xcc -I"$ORT/include" --filter 'firstCommaKeepsTheServer|silentDial' > /tmp/out.txt 2>&1 && { echo "$1: the tests still pass"; exit 1; }
             grep -a 'recorded an issue' /tmp/out.txt || { cat /tmp/out.txt; exit 1; }
             echo "$1: caught"
           }
