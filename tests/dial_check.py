@@ -45,7 +45,7 @@ def join(srv, since, what):
 
 def bench(client, n=200):
   payload, times = bytes(409_600), []
-  for i in range(n):
+  for _ in range(n):
     seq = client._next_seq()
     t = time.perf_counter()
     client.t.send(999, seq, (payload,))  # no such message: the server reads it whole and answers with an error

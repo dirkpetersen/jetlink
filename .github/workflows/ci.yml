@@ -230,6 +230,24 @@ jobs:
         # macOS. The golden frames are held to a 0.999 correlation here, as on
         # Android: onnxruntime's Linux build computes fp16 MatMul in fp16.
 
+      - name: The dial tests fail without the code they are for
+        if: matrix.arch == 'x86_64'
+        run: |
+          file=JetlinkKit/Sources/JetlinkServer/Server.swift
+          cp $file /tmp/Server.swift
+          mutant() {
+            cp /tmp/Server.swift $file
+            sed -i "$2" $file
+            if cmp -s $file /tmp/Server.swift; then echo "$1: the edit changed nothing"; exit 1; fi
+            LD_LIBRARY_PATH="$ORT/lib" swift test --package-path JetlinkKit -Xcc -I"$ORT/include" --filter 'firstCommaKeepsTheServer|silentDial' > /tmp/out.txt 2>&1 && { echo "$1: the tests still pass"; exit 1; }
+            grep -a 'recorded an issue' /tmp/out.txt || { cat /tmp/out.txt; exit 1; }
+            echo "$1: caught"
+          }
+          mutant "neither link waits for the other" 's/configuration.usb && dialTarget != nil && currentLink.state == .connected/false/'
+          mutant "a connection alone is a comma" 's/guard configuration.usb else { return true }/return true/'
+          mutant "each failed dial is logged" 's/if said.insert(why).inserted/if true/'
+          cp /tmp/Server.swift $file
+
       - name: Run LiteRT's GPU on Mesa's software Vulkan
         if: matrix.arch == 'x86_64'
         run: |
